@@ -1,10 +1,34 @@
-# EDILASISTE
+# EdilAsiste Cauca
 
-Asistente jurídico para ediles de las Juntas Administradoras Locales (JAL) de Popayán, Cauca. Convierte una necesidad territorial en un plan jurídico trazable: conversación con el agente, citas normativas por artículo, borrador de documento y control de términos, todo dentro de un expediente.
+Espacio de trabajo con agente de IA para ediles de las Juntas Administradoras
+Locales (JAL) de Popayán, Cauca. Convierte una necesidad territorial en un plan
+jurídico trazable: conversación con el agente, citas normativas por artículo,
+borrador de documento y control de términos, todo dentro de un expediente.
+
+Piloto: Popayán. Producto en español, mobile-first y con modo demostración
+determinista que no depende de servicios externos.
+
+## Qué incluye
+
+- **Agente jurídico guiado** para diagnosticar la ruta: derecho de petición,
+  solicitud de información, control político, proyecto normativo o seguimiento.
+- **Plan jurídico** con entidad competente, objetivo, peticiones, evidencia,
+  riesgos, faltantes y nivel de preparación.
+- **Corpus normativo curado** con norma, artículo, vigencia, texto y enlace a la
+  fuente oficial. Incluye normativa nacional y documentos de Popayán (Plan de
+  Desarrollo 2024-2027 y POT).
+- **Documentos** en DOCX y PDF con hechos, fundamentos, peticiones, anexos,
+  firma y advertencia de borrador.
+- **Expediente** con conversación, plan, documento, línea de tiempo y estados
+  (borrador, radicado, respondido, cerrado).
+- **Términos** calculados en días hábiles con festivos colombianos y alertas de
+  vencimiento.
+- **Modo demostración** cuando no hay clave de IA. El motor usa el corpus local,
+  reglas jurídicas y plantillas; no inventa normas.
 
 ## Requisitos
 
-- Node.js 20+
+- Node.js 20 o superior
 - npm
 
 ## Desarrollo local
@@ -14,11 +38,66 @@ npm install
 npm run dev
 ```
 
-Abre [http://localhost:3000](http://localhost:3000). El acceso es de demostración, sin contraseña: en `/login` se elige uno de los perfiles precargados.
+Abra [http://localhost:3000](http://localhost:3000). La base SQLite se crea y
+se siembra automáticamente en `data/edilasiste.db` la primera vez que se usa.
+
+Para probar la compilación de producción:
+
+```bash
+npm run build
+npm run start
+```
+
+## Despliegue en Vercel
+
+Importe el repositorio en Vercel y conserve el framework **Next.js** y los
+comandos de compilación predeterminados. El piloto crea su SQLite en `/tmp` al
+ejecutarse en Vercel, donde las funciones sí pueden escribir.
+
+Esta base es temporal: los expedientes no tienen persistencia garantizada entre
+instancias o reinicios. Úsela solo para demostración; para conservar datos se
+debe conectar una base de datos externa. No configure `DATABASE_PATH` en
+Vercel. Configure `AUTH_SECRET` con un valor aleatorio largo en las variables
+de entorno de Production, Preview y Development.
+
+## Perfiles de demostración
+
+El acceso no usa contraseña en el piloto. Desde `/login` puede entrar como:
+
+| Perfil | Rol | JAL |
+| --- | --- | --- |
+| Ana María Velasco | Edil | JAL Comuna 5 |
+| Jorge Enrique Paz | Edil | JAL Comuna 8 |
+| Diana Carolina Ruiz | Edil | JAL Comuna 2 |
+| Carlos Andrés Muñoz | Revisor jurídico | Secretaría Jurídica |
 
 ## Variables de entorno
 
-Copia `.env.example` a `.env.local` y completa solo el proveedor que quieras usar. Sin claves, la aplicación funciona en modo demostración determinista.
+Sin variables de entorno, la aplicación funciona en **modo demostración**. Para
+conectar un modelo, copie `.env.example` a `.env.local` y configure uno de los
+proveedores:
+
+```bash
+# OpenAI o compatible
+OPENAI_API_KEY=...
+OPENAI_MODEL=gpt-4.1-mini
+# OPENAI_BASE_URL=https://api.openai.com/v1
+
+# Anthropic
+# ANTHROPIC_API_KEY=...
+# ANTHROPIC_MODEL=claude-sonnet-4-20250514
+
+# Producción con HTTPS
+# AUTH_SECRET=un-secreto-largo-y-aleatorio
+# AUTH_COOKIE_SECURE=true
+
+# Ruta alternativa de la base SQLite
+# DATABASE_PATH=/ruta/a/edilasiste.db
+```
+
+El agente siempre recupera primero el contexto del corpus y solo permite citar
+las fuentes suministradas. Si el modelo falla, la aplicación vuelve al motor
+determinista.
 
 ## Scripts
 
@@ -31,9 +110,40 @@ npm run lint   # eslint
 
 ## Estructura
 
-- `src/app` — rutas y páginas (App Router de Next.js)
-- `src/app/api` — endpoints de auth, chat, expedientes, normas y documentos
-- `src/lib` — acceso a datos (SQLite), lógica legal, agente y proveedor de IA
-- `src/components` — interfaz
-- `corpus/text` — normativa procesada usada como fuente
-- `data/` — base SQLite local (no versionada)
+```
+src/
+  app/                 Rutas y API (Next.js App Router)
+  components/          UI, chat, expediente y navegación
+  lib/
+    ai/provider.ts     Capa opcional OpenAI/Anthropic
+    legal/agent.ts     Diagnóstico, plan y citas
+    legal/deadline.ts  Días hábiles y festivos de Colombia
+    legal/documents.ts Contenido y exportación DOCX/PDF
+    auth.ts            Sesión HMAC para la demo
+    corpus.ts          Corpus normativo curado
+    db.ts              SQLite, siembra, búsqueda y expedientes
+corpus/
+  text/                Texto procesado del PDM y la Ley 136
+data/                  Base de datos local (ignorada por git)
+```
+
+## Flujo de demostración
+
+1. Entre como edil y pulse **Nueva solicitud**.
+2. Describa un caso, por ejemplo: «En la comuna 5 llevamos meses sin respuesta
+   sobre el estado del alcantarillado».
+3. Revise el plan y las fuentes citadas.
+4. Pulse **Crear expediente y borrador**.
+5. Descargue el DOCX o PDF.
+6. Marque el expediente como radicado y observe el término.
+7. Registre la respuesta o una nota de seguimiento.
+
+## Límites y advertencias
+
+- Los documentos son **borradores asistidos**. Requieren revisión jurídica,
+  ajustes y firma del edil antes de radicarse.
+- La herramienta no sustituye la asesoría de un abogado ni la decisión del edil.
+- Antes de radicar, verifique la vigencia y el texto completo en la fuente
+  oficial enlazada.
+- El corpus del piloto es curado y no exhaustivo. La validación jurídica previa
+  a producción está a cargo del revisor del piloto.

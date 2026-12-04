@@ -51,7 +51,7 @@ export const sessionCookieOptions = {
   sameSite: "lax" as const,
   path: "/",
   maxAge: 60 * 60 * 24 * 7,
-  // La demo puede correr en http://localhost o en una red local. En un
-  // despliegue con HTTPS, active AUTH_COOKIE_SECURE=true.
-  secure: process.env.AUTH_COOKIE_SECURE === "true",
+  secure:
+    process.env.AUTH_COOKIE_SECURE === "true" ||
+    (process.env.AUTH_COOKIE_SECURE !== "false" && process.env.VERCEL === "1"),
 };

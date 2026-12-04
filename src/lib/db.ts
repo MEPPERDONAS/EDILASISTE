@@ -8,7 +8,6 @@ import type {
   Citation,
   DocType,
   DossierRecord,
-  DossierStatus,
   EventRecord,
   DocumentRecord,
   User,
@@ -17,7 +16,9 @@ import { normalize } from "@/lib/utils";
 
 const DB_PATH =
   process.env.DATABASE_PATH ??
-  path.join(process.cwd(), "data", "edilasiste.db");
+  (process.env.VERCEL === "1"
+    ? path.join("/tmp", "edilasiste.db")
+    : path.join(process.cwd(), "data", "edilasiste.db"));
 
 type GlobalWithDb = typeof globalThis & {
   __edilasisteDb?: Database.Database;
@@ -182,6 +183,7 @@ function chunkPdmText(text: string): string[] {
       if (trimmed.length < 3) return false;
       if (/^FORMATO\s/i.test(trimmed)) return false;
       if (/^Código\s+PAC/i.test(trimmed)) return false;
+      if (/PAC-F-?\d+/i.test(trimmed)) return false;
       if (/^Página\s+\d+/i.test(trimmed)) return false;
       if (/^\d{1,3}$/.test(trimmed)) return false;
       if (/^POPAY[ÁA]N\s*[*']?$/i.test(trimmed)) return false;
@@ -374,6 +376,22 @@ type ArticleRow = {
   norm_url: string;
 };
 
+function readableFragment(text: string) {
+  const compact = text.replace(/\s+/g, " ").trim();
+  if (compact.length < 240) return false;
+  const letters = (compact.match(/[a-záéíóúñü]/gi) ?? []).length;
+  const digits = (compact.match(/\d/g) ?? []).length;
+  const words = compact.split(/\s+/);
+  const shortWords = words.filter(
+    (word) => word.replace(/[^a-záéíóúñü]/gi, "").length <= 2,
+  ).length;
+  return (
+    letters / compact.length >= 0.62 &&
+    digits / compact.length <= 0.1 &&
+    shortWords / words.length <= 0.44
+  );
+}
+
 export function searchArticles(query: string, limit = 6): Citation[] {
   const terms = queryTerms(query);
   if (!terms.length) return [];
@@ -386,6 +404,8 @@ export function searchArticles(query: string, limit = 6): Citation[] {
 
   const scored = rows
     .map((row) => {
+      const isFragment =
+        row.norm_id === "acuerdo-06-2024-popayan" && row.article.startsWith("Fragmento");
       const title = normalize(`${row.article} ${row.title} ${row.topics}`);
       const body = normalize(row.text);
       let score = 0;
@@ -395,18 +415,27 @@ export function searchArticles(query: string, limit = 6): Citation[] {
         const occurrences = body.split(term).length - 1;
         score += Math.min(occurrences, 5) * 2;
       }
-      if (row.norm_id === "acuerdo-06-2024-popayan" && row.article.startsWith("Fragmento")) {
+      if (isFragment) {
         // Los fragmentos del PDM son contexto de búsqueda; las citas jurídicas
-        // priorizan los artículos curados y verificables.
+        // priorizan los artículos curados y verificables. También se descartan
+        // los fragmentos que son tablas o texto OCR ilegible.
         score *= 0.45;
+        if (!readableFragment(row.text)) score = 0;
+      } else {
+        score *= 1.15;
       }
-      return { row, score };
+      return { row, score, isFragment };
     })
     .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const curated = scored.filter((item) => !item.isFragment);
+  const fragments = scored.filter((item) => item.isFragment).slice(0, 6);
+  const selected = [...curated, ...fragments]
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 
-  return scored.map(({ row, score }) => ({
+  return selected.map(({ row, score }) => ({
     id: row.id,
     normId: row.norm_id,
     normCode: row.norm_code,

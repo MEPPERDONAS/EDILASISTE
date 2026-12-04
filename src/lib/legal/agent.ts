@@ -194,18 +194,18 @@ function detectOfficial(text: string) {
   const roles: [RegExp, string][] = [
     [
       /secretari[ao] de infraestructura|secretari[ao] de obras/,
-      "el Secretario de Infraestructura",
+      "Secretario de Infraestructura",
     ],
-    [/secretari[ao] de planeacion/, "el Secretario de Planeación"],
-    [/secretari[ao] de salud/, "el Secretario de Salud"],
-    [/secretari[ao] de educacion/, "el Secretario de Educación"],
-    [/secretari[ao] de hacienda/, "el Secretario de Hacienda"],
-    [/secretari[ao] de gobierno/, "el Secretario de Gobierno"],
+    [/secretari[ao] de planeacion/, "Secretario de Planeación"],
+    [/secretari[ao] de salud/, "Secretario de Salud"],
+    [/secretari[ao] de educacion/, "Secretario de Educación"],
+    [/secretari[ao] de hacienda/, "Secretario de Hacienda"],
+    [/secretari[ao] de gobierno/, "Secretario de Gobierno"],
     [
       /gerente.*(acueducto|alcantarillado|emsa|servicios publicos)/,
-      "el Gerente de la empresa de servicios públicos",
+      "Gerente de la empresa de servicios públicos",
     ],
-    [/alcalde|alcaldesa/, "el Alcalde Municipal"],
+    [/alcalde|alcaldesa/, "Alcalde Municipal"],
   ];
   for (const [pattern, label] of roles) {
     if (pattern.test(lower)) return label;
@@ -223,7 +223,7 @@ function buildRequests(type: DocType, official?: string | null) {
       ];
     case "control":
       return [
-        `Que se cite a ${official ?? "el funcionario competente"} para que informe sobre el asunto ante la JAL.`,
+        `Que se cite al ${official ?? "funcionario competente"} para que informe sobre el asunto ante la JAL.`,
         "Que se remita el informe solicitado con los soportes documentales y presupuestales.",
         "Que se incluya el debate en el orden del día de la próxima sesión.",
       ];
@@ -388,7 +388,13 @@ function pickCitations(query: string, type: DocType) {
   // Los fragmentos del PDM solo se usan si no hay ninguna norma curada aplicable.
   const base = curated.length > 0 ? curated : fragments.slice(0, 2);
   const allowed = new Set(TYPE_NORMS[type]);
-  const relevant = base.filter((citation) => allowed.has(citation.normId));
+  const relevant = base.filter(
+    (citation) =>
+      allowed.has(citation.normId) &&
+      (type === "control" ||
+        type === "proyecto" ||
+        !/juntas administradoras locales/i.test(citation.articleTitle)),
+  );
   const candidates = relevant.length >= 3 ? relevant : base;
   const unique: Citation[] = [];
   const seenText = new Set<string>();
