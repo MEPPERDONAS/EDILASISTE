@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# EdilAsiste: base de datos local de la demo
+/data/
+
+# PDFs fuente descargados (el texto procesado sí se conserva)
+/corpus/raw/
+
+# permitir el archivo de ejemplo de variables de entorno
+!.env.example

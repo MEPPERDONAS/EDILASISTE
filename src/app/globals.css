@@ -1,26 +1,129 @@
 @import "tailwindcss";
 
+@theme {
+  --color-ink: #14231f;
+  --color-forest: #0f5132;
+  --color-forest-dark: #0a3a2b;
+  --color-forest-soft: #e7efe9;
+  --color-gold: #b8912a;
+  --color-gold-soft: #f6efd9;
+  --color-paper: #f5f3ed;
+  --color-card: #ffffff;
+  --color-line: #e3ded1;
+  --color-muted: #6b726c;
+  --color-danger: #a33a2b;
+  --color-danger-soft: #f9e9e6;
+  --color-warn: #8a6417;
+  --color-warn-soft: #fbf2dc;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+* {
+  border-color: var(--color-line);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(15, 81, 50, 0.06), transparent 28rem),
+    radial-gradient(circle at 88% 4%, rgba(184, 145, 42, 0.08), transparent 24rem),
+    var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(184, 145, 42, 0.25);
+}
+
+.font-display {
+  font-family: var(--font-serif);
+}
+
+.paper-card {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(20, 35, 31, 0.04), 0 8px 24px rgba(20, 35, 31, 0.03);
+}
+
+.paper-sheet {
+  background: #fffefb;
+  border: 1px solid var(--color-line);
+  box-shadow: 0 12px 40px rgba(20, 35, 31, 0.08);
+}
+
+.hairline {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-line), transparent);
+}
+
+.chat-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #cfc9ba transparent;
+}
+
+.chat-scroll::-webkit-scrollbar {
+  width: 7px;
+}
+
+.chat-scroll::-webkit-scrollbar-thumb {
+  background: #cfc9ba;
+  border-radius: 999px;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.35s ease-out both;
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+.animate-pulse-soft {
+  animation: pulse-soft 1.2s ease-in-out infinite;
+}
+
+.legal-copy p {
+  margin-bottom: 0.65rem;
+  line-height: 1.7;
+}
+
+.legal-copy ul {
+  margin: 0.35rem 0 0.8rem 1.1rem;
+  list-style: disc;
+}
+
+.legal-copy li {
+  margin-bottom: 0.25rem;
+  line-height: 1.6;
 }

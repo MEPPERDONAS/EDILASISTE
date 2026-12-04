@@ -1,36 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# EDILASISTE
 
-## Getting Started
+Asistente jurídico para ediles de las Juntas Administradoras Locales (JAL) de Popayán, Cauca. Convierte una necesidad territorial en un plan jurídico trazable: conversación con el agente, citas normativas por artículo, borrador de documento y control de términos, todo dentro de un expediente.
 
-First, run the development server:
+## Requisitos
+
+- Node.js 20+
+- npm
+
+## Desarrollo local
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre [http://localhost:3000](http://localhost:3000). El acceso es de demostración, sin contraseña: en `/login` se elige uno de los perfiles precargados.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Variables de entorno
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Copia `.env.example` a `.env.local` y completa solo el proveedor que quieras usar. Sin claves, la aplicación funciona en modo demostración determinista.
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run dev    # servidor de desarrollo
+npm run build  # build de producción
+npm run start  # servir el build
+npm run lint   # eslint
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Estructura
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/app` — rutas y páginas (App Router de Next.js)
+- `src/app/api` — endpoints de auth, chat, expedientes, normas y documentos
+- `src/lib` — acceso a datos (SQLite), lógica legal, agente y proveedor de IA
+- `src/components` — interfaz
+- `corpus/text` — normativa procesada usada como fuente
+- `data/` — base SQLite local (no versionada)

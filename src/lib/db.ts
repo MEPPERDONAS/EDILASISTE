@@ -1,0 +1,737 @@
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import Database from "better-sqlite3";
+import { CORPUS } from "@/lib/corpus";
+import { addBusinessDays } from "@/lib/legal/deadline";
+import type {
+  Citation,
+  DocType,
+  DossierRecord,
+  DossierStatus,
+  EventRecord,
+  DocumentRecord,
+  User,
+} from "@/lib/types";
+import { normalize } from "@/lib/utils";
+
+const DB_PATH =
+  process.env.DATABASE_PATH ??
+  path.join(process.cwd(), "data", "edilasiste.db");
+
+type GlobalWithDb = typeof globalThis & {
+  __edilasisteDb?: Database.Database;
+};
+
+const globalWithDb = globalThis as GlobalWithDb;
+
+function createSchema(db: Database.Database) {
+  db.pragma("journal_mode = WAL");
+  db.pragma("foreign_keys = ON");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS municipalities (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      department TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      role TEXT NOT NULL,
+      municipality_id TEXT NOT NULL,
+      jal TEXT NOT NULL,
+      position TEXT NOT NULL,
+      avatar_color TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS norms (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      title TEXT NOT NULL,
+      type TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      year INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      entity TEXT NOT NULL,
+      url TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS norm_articles (
+      id TEXT PRIMARY KEY,
+      norm_id TEXT NOT NULL,
+      article TEXT NOT NULL,
+      title TEXT NOT NULL,
+      text TEXT NOT NULL,
+      topics TEXT NOT NULL,
+      status TEXT NOT NULL,
+      source_url TEXT,
+      FOREIGN KEY (norm_id) REFERENCES norms(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS dossiers (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      user_id TEXT NOT NULL,
+      municipality_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      type TEXT NOT NULL,
+      status TEXT NOT NULL,
+      entity TEXT NOT NULL,
+      objective TEXT NOT NULL,
+      plan_json TEXT NOT NULL,
+      citations_json TEXT NOT NULL,
+      deadline_days INTEGER NOT NULL DEFAULT 0,
+      deadline_date TEXT,
+      filed_at TEXT,
+      responded_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS messages (
+      id TEXT PRIMARY KEY,
+      dossier_id TEXT NOT NULL,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      citations_json TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (dossier_id) REFERENCES dossiers(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS documents (
+      id TEXT PRIMARY KEY,
+      dossier_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      content_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (dossier_id) REFERENCES dossiers(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS events (
+      id TEXT PRIMARY KEY,
+      dossier_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT,
+      due_date TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (dossier_id) REFERENCES dossiers(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_dossiers_user ON dossiers(user_id);
+    CREATE INDEX IF NOT EXISTS idx_messages_dossier ON messages(dossier_id);
+    CREATE INDEX IF NOT EXISTS idx_events_dossier ON events(dossier_id);
+    CREATE INDEX IF NOT EXISTS idx_articles_norm ON norm_articles(norm_id);
+  `);
+}
+
+const DEMO_USERS = [
+  {
+    id: "u-ana",
+    name: "Ana María Ríos",
+    email: "ana.rios@popayan.gov.co",
+    role: "edil",
+    jal: "JAL Comuna 5",
+    position: "Edil · Comisión de Plan y Presupuesto",
+    color: "#0f5132",
+  },
+  {
+    id: "u-jorge",
+    name: "Jorge Iván Muñoz",
+    email: "jorge.munoz@popayan.gov.co",
+    role: "edil",
+    jal: "JAL Comuna 8",
+    position: "Edil · Comisión de Infraestructura",
+    color: "#9a6b16",
+  },
+  {
+    id: "u-diana",
+    name: "Diana Carolina Paz",
+    email: "diana.paz@popayan.gov.co",
+    role: "edil",
+    jal: "JAL Corregimiento de Santa Bárbara",
+    position: "Edil · Comisión de Desarrollo Rural",
+    color: "#1d5b79",
+  },
+  {
+    id: "u-revisor",
+    name: "Carlos Andrés Muñoz",
+    email: "revision.juridica@popayan.gov.co",
+    role: "revisor",
+    jal: "Secretaría Jurídica",
+    position: "Revisor jurídico del piloto",
+    color: "#6b3f69",
+  },
+];
+
+function chunkPdmText(text: string): string[] {
+  const cleaned = text
+    .replace(/\f/g, "\n")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (trimmed.length < 3) return false;
+      if (/^FORMATO\s/i.test(trimmed)) return false;
+      if (/^Código\s+PAC/i.test(trimmed)) return false;
+      if (/^Página\s+\d+/i.test(trimmed)) return false;
+      if (/^\d{1,3}$/.test(trimmed)) return false;
+      if (/^POPAY[ÁA]N\s*[*']?$/i.test(trimmed)) return false;
+      if (/^PLAN DE DESARROLLO MUNICIPAL$/i.test(trimmed)) return false;
+      if (/^2024\s*[-–]\s*2027$/i.test(trimmed)) return false;
+      if (/^CONTENIDO$/i.test(trimmed)) return false;
+      if (/\.{3,}\s*\d+$/.test(trimmed)) return false;
+      if (/^(figura|tabla|mapa|gráfico|grafico|imagen)\s+\d+/i.test(trimmed)) return false;
+      if (/^fuente[:.]/i.test(trimmed)) return false;
+      return true;
+    })
+    .join("\n");
+
+  const chunks: string[] = [];
+  const size = 1400;
+  const overlap = 180;
+  let start = 0;
+  while (start < cleaned.length && chunks.length < 900) {
+    let end = Math.min(start + size, cleaned.length);
+    if (end < cleaned.length) {
+      const lastBreak = cleaned.lastIndexOf(". ", end);
+      if (lastBreak > start + 600) end = lastBreak + 1;
+    }
+    const chunk = cleaned.slice(start, end).trim();
+    if (chunk.length > 220) chunks.push(chunk);
+    start = Math.max(end - overlap, start + 1);
+  }
+  return chunks;
+}
+
+function seed(db: Database.Database) {
+  const count = db
+    .prepare("SELECT COUNT(*) as total FROM norms")
+    .get() as { total: number };
+  if (count.total > 0) return;
+
+  const now = new Date().toISOString();
+  const insertMunicipality = db.prepare(
+    "INSERT INTO municipalities (id, name, department) VALUES (?, ?, ?)",
+  );
+  insertMunicipality.run("popayan", "Popayán", "Cauca");
+
+  const insertUser = db.prepare(`
+    INSERT INTO users (id, name, email, role, municipality_id, jal, position, avatar_color, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const user of DEMO_USERS) {
+    insertUser.run(
+      user.id,
+      user.name,
+      user.email,
+      user.role,
+      "popayan",
+      user.jal,
+      user.position,
+      user.color,
+      now,
+    );
+  }
+
+  const insertNorm = db.prepare(`
+    INSERT INTO norms (id, code, title, type, scope, year, status, entity, url, summary, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const insertArticle = db.prepare(`
+    INSERT INTO norm_articles (id, norm_id, article, title, text, topics, status, source_url)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const seedTx = db.transaction(() => {
+    for (const norm of CORPUS) {
+      insertNorm.run(
+        norm.id,
+        norm.code,
+        norm.title,
+        norm.type,
+        norm.scope,
+        norm.year,
+        norm.status,
+        norm.entity,
+        norm.url,
+        norm.summary,
+        now,
+      );
+      for (const article of norm.articles) {
+        insertArticle.run(
+          `${norm.id}:${article.article}`,
+          norm.id,
+          article.article,
+          article.title,
+          article.text,
+          article.topics.join(", "),
+          article.status ?? norm.status,
+          article.sourceUrl ?? norm.url,
+        );
+      }
+    }
+
+    // Ingesta del documento completo del Plan de Desarrollo de Popayán.
+    const pdmPath = path.join(process.cwd(), "corpus", "text", "pdm-popayan.txt");
+    if (fs.existsSync(pdmPath)) {
+      const raw = fs.readFileSync(pdmPath, "utf8");
+      const chunks = chunkPdmText(raw);
+      chunks.forEach((chunk, index) => {
+        insertArticle.run(
+          `acuerdo-06-2024-popayan:pdm-${index + 1}`,
+          "acuerdo-06-2024-popayan",
+          `Fragmento ${index + 1}`,
+          "Plan de Desarrollo “Alianza con Popayán” 2024-2027",
+          chunk,
+          "plan de desarrollo, Popayán, programas, metas, inversión, diagnóstico, líneas estratégicas",
+          "vigente",
+          "https://www.popayan.gov.co/SecretariasyEntidades/secPlaneacion/Documents/Documento%20PDM%20Popay%C3%A1n%202024-2027%20ultima%20version.pdf",
+        );
+      });
+    }
+  });
+
+  seedTx();
+}
+
+export function getDb() {
+  if (!globalWithDb.__edilasisteDb) {
+    fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
+    const db = new Database(DB_PATH);
+    createSchema(db);
+    seed(db);
+    globalWithDb.__edilasisteDb = db;
+  }
+  return globalWithDb.__edilasisteDb;
+}
+
+export function getUserById(id: string): User | null {
+  const row = getDb()
+    .prepare(
+      `SELECT u.*, m.name as municipality_name, m.department
+       FROM users u JOIN municipalities m ON m.id = u.municipality_id
+       WHERE u.id = ?`,
+    )
+    .get(id) as
+    | (User & { municipality_name: string; department: string })
+    | undefined;
+  return row ?? null;
+}
+
+export function getUserByEmail(email: string): User | null {
+  const row = getDb()
+    .prepare(
+      `SELECT u.*, m.name as municipality_name, m.department
+       FROM users u JOIN municipalities m ON m.id = u.municipality_id
+       WHERE lower(u.email) = lower(?)`,
+    )
+    .get(email) as User | undefined;
+  return row ?? null;
+}
+
+export function listUsers(): User[] {
+  return getDb()
+    .prepare(
+      `SELECT u.*, m.name as municipality_name, m.department
+       FROM users u JOIN municipalities m ON m.id = u.municipality_id
+       ORDER BY CASE u.role WHEN 'edil' THEN 0 WHEN 'revisor' THEN 1 ELSE 2 END, u.name`,
+    )
+    .all() as User[];
+}
+
+const STOPWORDS = new Set(
+  "a al algo algun alguna algunas alguno algunos ante antes como con contra cual cuales cuando de del desde donde dos el ella ellas ellos en entre era es esa esas ese eso esos esta estas este esto estos fue ha han hasta hay la las le les lo los mas me mi mis mucho muy no nos o para pero por porque que se ser si sin sobre su sus te tiene todo todos un una unas uno unos y ya".split(
+    " ",
+  ),
+);
+
+export function queryTerms(query: string) {
+  return normalize(query)
+    .split(" ")
+    .filter((term) => term.length > 2 && !STOPWORDS.has(term));
+}
+
+type ArticleRow = {
+  id: string;
+  norm_id: string;
+  article: string;
+  title: string;
+  text: string;
+  topics: string;
+  status: string;
+  source_url: string | null;
+  norm_code: string;
+  norm_title: string;
+  norm_url: string;
+};
+
+export function searchArticles(query: string, limit = 6): Citation[] {
+  const terms = queryTerms(query);
+  if (!terms.length) return [];
+  const rows = getDb()
+    .prepare(
+      `SELECT a.*, n.code as norm_code, n.title as norm_title, n.url as norm_url
+       FROM norm_articles a JOIN norms n ON n.id = a.norm_id`,
+    )
+    .all() as ArticleRow[];
+
+  const scored = rows
+    .map((row) => {
+      const title = normalize(`${row.article} ${row.title} ${row.topics}`);
+      const body = normalize(row.text);
+      let score = 0;
+      for (const term of terms) {
+        if (title.includes(term)) score += 7;
+        if (row.topics.toLowerCase().includes(term)) score += 4;
+        const occurrences = body.split(term).length - 1;
+        score += Math.min(occurrences, 5) * 2;
+      }
+      if (row.norm_id === "acuerdo-06-2024-popayan" && row.article.startsWith("Fragmento")) {
+        // Los fragmentos del PDM son contexto de búsqueda; las citas jurídicas
+        // priorizan los artículos curados y verificables.
+        score *= 0.45;
+      }
+      return { row, score };
+    })
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+
+  return scored.map(({ row, score }) => ({
+    id: row.id,
+    normId: row.norm_id,
+    normCode: row.norm_code,
+    normTitle: row.norm_title,
+    article: row.article,
+    articleTitle: row.title,
+    text: row.text,
+    topics: row.topics.split(",").map((topic) => topic.trim()),
+    status: row.status,
+    url: row.source_url ?? row.norm_url,
+    score: Math.round(score * 10) / 10,
+  }));
+}
+
+export function listNorms() {
+  return getDb()
+    .prepare(
+      `SELECT n.*, COUNT(a.id) as article_count
+       FROM norms n LEFT JOIN norm_articles a ON a.norm_id = n.id
+       GROUP BY n.id ORDER BY n.scope, n.year DESC`,
+    )
+    .all() as (Record<string, unknown> & { article_count: number })[];
+}
+
+export function listNormsWithArticles(scope?: "nacional" | "municipal") {
+  const db = getDb();
+  const norms = (
+    scope
+      ? db
+          .prepare("SELECT * FROM norms WHERE scope = ? ORDER BY year DESC, code")
+          .all(scope)
+      : db.prepare("SELECT * FROM norms ORDER BY scope, year DESC, code").all()
+  ) as {
+    id: string;
+    code: string;
+    title: string;
+    type: string;
+    scope: string;
+    year: number;
+    status: string;
+    entity: string;
+    url: string;
+    summary: string;
+    updated_at: string;
+  }[];
+  const articles = db
+    .prepare(
+      `SELECT id, norm_id, article, title, text, topics, status, source_url
+       FROM norm_articles
+       WHERE article NOT LIKE 'Fragmento %'
+       ORDER BY norm_id, id`,
+    )
+    .all() as {
+    id: string;
+    norm_id: string;
+    article: string;
+    title: string;
+    text: string;
+    topics: string;
+    status: string;
+    source_url: string | null;
+  }[];
+  const fragments = db
+    .prepare(
+      `SELECT norm_id, COUNT(*) as total FROM norm_articles
+       WHERE article LIKE 'Fragmento %' GROUP BY norm_id`,
+    )
+    .all() as { norm_id: string; total: number }[];
+
+  return norms.map((norm) => ({
+    ...norm,
+    articles: articles.filter((article) => article.norm_id === norm.id),
+    fragmentCount: fragments.find((item) => item.norm_id === norm.id)?.total ?? 0,
+  }));
+}
+
+export function getCorpusStats() {
+  const db = getDb();
+  const norms = db.prepare("SELECT COUNT(*) as total FROM norms").get() as { total: number };
+  const articles = db
+    .prepare("SELECT COUNT(*) as total FROM norm_articles")
+    .get() as { total: number };
+  const municipal = db
+    .prepare("SELECT COUNT(*) as total FROM norms WHERE scope = 'municipal'")
+    .get() as { total: number };
+  return {
+    norms: norms.total,
+    articles: articles.total,
+    municipal: municipal.total,
+  };
+}
+
+export function listDossiers(userId?: string): DossierRecord[] {
+  const db = getDb();
+  if (userId) {
+    return db
+      .prepare("SELECT * FROM dossiers WHERE user_id = ? ORDER BY created_at DESC")
+      .all(userId) as DossierRecord[];
+  }
+  return db
+    .prepare("SELECT * FROM dossiers ORDER BY created_at DESC")
+    .all() as DossierRecord[];
+}
+
+export function getDossier(id: string): DossierRecord | null {
+  const row = getDb()
+    .prepare("SELECT * FROM dossiers WHERE id = ?")
+    .get(id) as DossierRecord | undefined;
+  return row ?? null;
+}
+
+export function getDossierMessages(dossierId: string) {
+  return getDb()
+    .prepare("SELECT * FROM messages WHERE dossier_id = ? ORDER BY created_at ASC")
+    .all(dossierId) as {
+    id: string;
+    role: "user" | "assistant";
+    content: string;
+    citations_json: string | null;
+    created_at: string;
+  }[];
+}
+
+export function getDossierEvents(dossierId: string): EventRecord[] {
+  return getDb()
+    .prepare("SELECT * FROM events WHERE dossier_id = ? ORDER BY created_at ASC")
+    .all(dossierId) as EventRecord[];
+}
+
+export function getDossierDocument(dossierId: string): DocumentRecord | null {
+  const row = getDb()
+    .prepare("SELECT * FROM documents WHERE dossier_id = ? ORDER BY created_at DESC LIMIT 1")
+    .get(dossierId) as DocumentRecord | undefined;
+  return row ?? null;
+}
+
+export function getDocumentById(id: string): DocumentRecord | null {
+  const row = getDb()
+    .prepare("SELECT * FROM documents WHERE id = ?")
+    .get(id) as DocumentRecord | undefined;
+  return row ?? null;
+}
+
+export function nextDossierCode(municipalityId: string) {
+  const year = new Date().getFullYear();
+  const prefix = municipalityId === "popayan" ? "POP" : municipalityId.slice(0, 3).toUpperCase();
+  const count = getDb()
+    .prepare("SELECT COUNT(*) as total FROM dossiers WHERE municipality_id = ? AND code LIKE ?")
+    .get(municipalityId, `${prefix}-${year}-%`) as { total: number };
+  return `${prefix}-${year}-${String(count.total + 1).padStart(4, "0")}`;
+}
+
+export type NewDossierInput = {
+  userId: string;
+  municipalityId: string;
+  title: string;
+  description: string;
+  type: DocType;
+  entity: string;
+  objective: string;
+  plan: unknown;
+  citations: Citation[];
+  deadlineDays: number;
+  messages: { role: "user" | "assistant"; content: string; citations?: Citation[] }[];
+  document: { title: string; content: unknown };
+};
+
+export function createDossier(input: NewDossierInput): DossierRecord {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  const code = nextDossierCode(input.municipalityId);
+
+  const tx = db.transaction(() => {
+    db.prepare(
+      `INSERT INTO dossiers
+       (id, code, user_id, municipality_id, title, description, type, status, entity, objective,
+        plan_json, citations_json, deadline_days, deadline_date, filed_at, responded_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'borrador', ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)`,
+    ).run(
+      id,
+      code,
+      input.userId,
+      input.municipalityId,
+      input.title,
+      input.description,
+      input.type,
+      input.entity,
+      input.objective,
+      JSON.stringify(input.plan),
+      JSON.stringify(input.citations),
+      input.deadlineDays,
+      now,
+      now,
+    );
+
+    const insertMessage = db.prepare(
+      `INSERT INTO messages (id, dossier_id, role, content, citations_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    input.messages.forEach((message, index) => {
+      insertMessage.run(
+        randomUUID(),
+        id,
+        message.role,
+        message.content,
+        message.citations ? JSON.stringify(message.citations) : null,
+        new Date(Date.now() + index).toISOString(),
+      );
+    });
+
+    db.prepare(
+      `INSERT INTO documents (id, dossier_id, kind, title, content_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(
+      randomUUID(),
+      id,
+      input.type,
+      input.document.title,
+      JSON.stringify(input.document.content),
+      now,
+    );
+
+    const insertEvent = db.prepare(
+      `INSERT INTO events (id, dossier_id, type, title, description, due_date, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    insertEvent.run(
+      randomUUID(),
+      id,
+      "creacion",
+      "Expediente creado",
+      "El agente generó el plan jurídico y el borrador del documento.",
+      null,
+      now,
+    );
+  });
+
+  tx();
+  return getDossier(id)!;
+}
+
+export function fileDossier(id: string, filedAt: string) {
+  const db = getDb();
+  const dossier = getDossier(id);
+  if (!dossier) return null;
+  const deadline = dossier.deadline_days > 0
+    ? addBusinessDays(filedAt, dossier.deadline_days)
+    : null;
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE dossiers SET status = 'radicado', filed_at = ?, deadline_date = ?, updated_at = ? WHERE id = ?`,
+  ).run(filedAt, deadline, now, id);
+  db.prepare(
+    `INSERT INTO events (id, dossier_id, type, title, description, due_date, created_at)
+     VALUES (?, ?, 'radicacion', 'Solicitud radicada', ?, ?, ?)`,
+  ).run(
+    randomUUID(),
+    id,
+    `Radicada el ${filedAt}. Término legal: ${dossier.deadline_days} días hábiles.`,
+    deadline,
+    now,
+  );
+  if (deadline) {
+    db.prepare(
+      `INSERT INTO events (id, dossier_id, type, title, description, due_date, created_at)
+       VALUES (?, ?, 'vencimiento', 'Vencimiento del término', ?, ?, ?)`,
+    ).run(
+      randomUUID(),
+      id,
+      `Fecha límite para respuesta: ${deadline}.`,
+      deadline,
+      now,
+    );
+  }
+  return getDossier(id);
+}
+
+export function respondDossier(id: string, note: string) {
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE dossiers SET status = 'respondido', responded_at = ?, updated_at = ? WHERE id = ?`,
+  ).run(now, now, id);
+  db.prepare(
+    `INSERT INTO events (id, dossier_id, type, title, description, due_date, created_at)
+     VALUES (?, ?, 'respuesta', 'Respuesta registrada', ?, NULL, ?)`,
+  ).run(randomUUID(), id, note || "La entidad respondió la solicitud.", now);
+  return getDossier(id);
+}
+
+export function closeDossier(id: string, note?: string) {
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE dossiers SET status = 'cerrado', updated_at = ? WHERE id = ?`).run(now, id);
+  db.prepare(
+    `INSERT INTO events (id, dossier_id, type, title, description, due_date, created_at)
+     VALUES (?, ?, 'cierre', 'Expediente cerrado', ?, NULL, ?)`,
+  ).run(randomUUID(), id, note || "El edil cerró el expediente.", now);
+  return getDossier(id);
+}
+
+export function addNote(id: string, note: string) {
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO events (id, dossier_id, type, title, description, due_date, created_at)
+     VALUES (?, ?, 'nota', 'Nota de seguimiento', ?, NULL, ?)`,
+  ).run(randomUUID(), id, note, now);
+  return getDossierEvents(id);
+}
+
+export function dashboardStats(userId: string) {
+  const db = getDb();
+  const dossiers = listDossiers(userId);
+  const active = dossiers.filter((d) => d.status === "borrador" || d.status === "radicado");
+  const filed = dossiers.filter((d) => d.deadline_date && d.status === "radicado");
+  const upcoming = filed
+    .filter((d) => d.deadline_date && d.deadline_date >= new Date().toISOString().slice(0, 10))
+    .sort((a, b) => (a.deadline_date ?? "").localeCompare(b.deadline_date ?? ""))
+    .slice(0, 5);
+  const docs = db
+    .prepare(
+      `SELECT COUNT(*) as total FROM documents d JOIN dossiers x ON x.id = d.dossier_id WHERE x.user_id = ?`,
+    )
+    .get(userId) as { total: number };
+  return { dossiers, active, upcoming, docs: docs.total };
+}
