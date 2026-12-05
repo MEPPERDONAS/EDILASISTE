@@ -166,6 +166,29 @@ Las citas del agente proceden del corpus disponible, que es curado y no
 exhaustivo. La biblioteca no reemplaza la comprobación de vigencia ni la
 consulta del texto oficial.
 
+### Análisis de archivos
+
+En **Análisis de archivos** se puede cargar un Excel XLSX o un PDF de hasta
+8 MB. El módulo procesa el contenido temporalmente y presenta un informe con
+resumen y hallazgos:
+
+- Para Excel, analiza la primera hoja del libro, hasta 10.000 filas y 40
+  columnas. Muestra tipos de columna, valores vacíos, estadísticas de columnas
+  numéricas, una vista previa de filas y un gráfico básico.
+- Para PDF, procesa hasta 20 páginas, extrae texto y trata de detectar tablas.
+  Muestra una vista previa del texto, palabras frecuentes y las tablas
+  reconocidas. Los PDF escaneados necesitan OCR previo.
+- **Descargar informe** genera un archivo Markdown con el resumen e
+  interpretación.
+- **Usar IA externa para redactar el informe** es opcional. Al marcar la casilla,
+  se envían al proveedor configurado el resumen y una muestra del contenido.
+  Sin marcarla, el análisis se calcula en el servidor y no requiere proveedor
+  externo.
+
+El archivo y el resultado no se guardan en expedientes. Revise las estadísticas
+y los hallazgos contra el archivo original; un resumen automatizado puede
+omitir contexto o interpretar mal una estructura.
+
 ### Administración del piloto
 
 Es una vista informativa con estadísticas del corpus, fragmentos indexados,
@@ -272,6 +295,8 @@ con las limitaciones del piloto.
   datos externa configurada para producción.
 - No cargue información sensible ni use el piloto como archivo oficial de
   expedientes.
+- Para el módulo de análisis, no autorice el envío a IA externa de archivos que
+  contengan información que no esté permitido compartir con el proveedor.
 
 ## 7. Resumen de un minuto
 

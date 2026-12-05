@@ -9,6 +9,7 @@ import {
   MessageSquarePlus,
   ShieldCheck,
   FileText,
+  ChartNoAxesColumn,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +18,7 @@ const items = [
   { href: "/app/nuevo", label: "Nueva solicitud", icon: MessageSquarePlus },
   { href: "/app/expedientes", label: "Expedientes", icon: FolderOpen },
   { href: "/app/biblioteca", label: "Biblioteca normativa", icon: Library },
+  { href: "/app/analisis", label: "Análisis de archivos", icon: ChartNoAxesColumn },
   { href: "/app/plantillas", label: "Plantillas", icon: FileText },
   { href: "/app/admin", label: "Administración", icon: ShieldCheck },
 ];
@@ -31,11 +33,11 @@ export function SidebarNav({ variant = "desktop" }: { variant?: "desktop" | "mob
 
   if (variant === "mobile") {
     const mobileItems = items.filter((item) =>
-      ["/app", "/app/nuevo", "/app/expedientes", "/app/biblioteca"].includes(item.href),
+      ["/app", "/app/nuevo", "/app/expedientes", "/app/biblioteca", "/app/analisis"].includes(item.href),
     );
     return (
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur lg:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-4">
+        <div className="mx-auto grid max-w-lg grid-cols-5">
           {mobileItems.map((item) => {
             const active = isActive(pathname, item.href, item.exact);
             const Icon = item.icon;

@@ -29,6 +29,8 @@ las limitaciones del piloto.
   (borrador, radicado, respondido, cerrado).
 - **Términos** calculados en días hábiles con festivos colombianos y alertas de
   vencimiento.
+- **Análisis de archivos** XLSX y PDF con resúmenes, estadísticas, tablas
+  detectadas e informes descargables. La redacción con IA externa es opcional.
 - **Modo demostración** cuando no hay clave de IA. El motor usa el corpus local,
   reglas jurídicas y plantillas; no inventa normas.
 
@@ -146,6 +148,14 @@ data/                  Base de datos local (ignorada por git)
 
 ## Límites y advertencias
 
+- El módulo de análisis acepta XLSX y PDF de hasta 8 MB; analiza hasta 10.000
+  filas de la primera hoja o 20 páginas y procesa los archivos temporalmente, sin guardarlos en
+  expedientes. En Vercel, el archivo se procesa en la función del servidor.
+- La IA externa para los informes solo se usa tras marcar el consentimiento en
+  cada análisis; se envía al proveedor configurado un resumen y una muestra del
+  contenido. Sin consentimiento, el procesamiento es local.
+- Los PDF escaneados requieren OCR previo. La detección automática de tablas en
+  PDF puede no reconocer todas las estructuras.
 - Los documentos son **borradores asistidos**. Requieren revisión jurídica,
   ajustes y firma del edil antes de radicarse.
 - La herramienta no sustituye la asesoría de un abogado ni la decisión del edil.
