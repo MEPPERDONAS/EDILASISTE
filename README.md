@@ -8,6 +8,12 @@ borrador de documento y control de términos, todo dentro de un expediente.
 Piloto: Popayán. Producto en español, mobile-first y con modo demostración
 determinista que no depende de servicios externos.
 
+## Manual de uso y presentación
+
+Consulte el [manual de uso y guion de presentación](./MANUAL_DE_USO_Y_PRESENTACION.md)
+para conocer el recorrido por los módulos, practicar una demostración y revisar
+las limitaciones del piloto.
+
 ## Qué incluye
 
 - **Agente jurídico guiado** para diagnosticar la ruta: derecho de petición,

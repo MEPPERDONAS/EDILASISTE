@@ -136,11 +136,11 @@ function createSchema(db: Database.Database) {
 const DEMO_USERS = [
   {
     id: "u-ana",
-    name: "Ana María Ríos",
-    email: "ana.rios@popayan.gov.co",
+    name: "RAMON ANYELA MABEL OMAR FELMAN",
+    email: "ramon.felman@example.com",
     role: "edil",
-    jal: "JAL Comuna 5",
-    position: "Edil · Comisión de Plan y Presupuesto",
+    jal: "JAL Sendero",
+    position: "Edil · JAL Sendero",
     color: "#0f5132",
   },
   {
@@ -215,6 +215,19 @@ function chunkPdmText(text: string): string[] {
 }
 
 function seed(db: Database.Database) {
+  db.prepare(`
+    UPDATE users
+    SET name = ?, email = ?, jal = ?, position = ?
+    WHERE id = ? AND email = ?
+  `).run(
+    DEMO_USERS[0].name,
+    DEMO_USERS[0].email,
+    DEMO_USERS[0].jal,
+    DEMO_USERS[0].position,
+    DEMO_USERS[0].id,
+    "ana.rios@popayan.gov.co",
+  );
+
   const count = db
     .prepare("SELECT COUNT(*) as total FROM norms")
     .get() as { total: number };
