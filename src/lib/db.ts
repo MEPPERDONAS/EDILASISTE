@@ -10,6 +10,7 @@ import type {
   DossierRecord,
   EventRecord,
   DocumentRecord,
+  NormSource,
   User,
 } from "@/lib/types";
 import { normalize } from "@/lib/utils";
@@ -20,8 +21,11 @@ const DB_PATH =
     ? path.join("/tmp", "edilasiste.db")
     : path.join(process.cwd(), "data", "edilasiste.db"));
 
+const DB_SCHEMA_VERSION = 1;
+
 type GlobalWithDb = typeof globalThis & {
   __edilasisteDb?: Database.Database;
+  __edilasisteDbSchemaVersion?: number;
 };
 
 const globalWithDb = globalThis as GlobalWithDb;
@@ -72,6 +76,40 @@ function createSchema(db: Database.Database) {
       status TEXT NOT NULL,
       source_url TEXT,
       FOREIGN KEY (norm_id) REFERENCES norms(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS personal_norms (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      source TEXT NOT NULL,
+      code TEXT NOT NULL,
+      title TEXT NOT NULL,
+      type TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      year INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'por verificar',
+      entity TEXT NOT NULL,
+      url TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id),
+      UNIQUE (user_id, url, code)
+    );
+
+    CREATE TABLE IF NOT EXISTS personal_norm_articles (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      norm_id TEXT NOT NULL,
+      article TEXT NOT NULL,
+      title TEXT NOT NULL,
+      text TEXT NOT NULL,
+      topics TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'por verificar',
+      source_url TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id),
+      FOREIGN KEY (norm_id) REFERENCES personal_norms(id),
+      UNIQUE (norm_id, article)
     );
 
     CREATE TABLE IF NOT EXISTS dossiers (
@@ -130,6 +168,8 @@ function createSchema(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_messages_dossier ON messages(dossier_id);
     CREATE INDEX IF NOT EXISTS idx_events_dossier ON events(dossier_id);
     CREATE INDEX IF NOT EXISTS idx_articles_norm ON norm_articles(norm_id);
+    CREATE INDEX IF NOT EXISTS idx_personal_norms_user ON personal_norms(user_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_personal_articles_user ON personal_norm_articles(user_id, norm_id);
   `);
 }
 
@@ -348,14 +388,19 @@ function seed(db: Database.Database) {
 }
 
 export function getDb() {
-  if (!globalWithDb.__edilasisteDb) {
+  let db = globalWithDb.__edilasisteDb;
+  if (!db) {
     fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-    const db = new Database(DB_PATH);
+    db = new Database(DB_PATH);
     createSchema(db);
     seed(db);
     globalWithDb.__edilasisteDb = db;
+    globalWithDb.__edilasisteDbSchemaVersion = DB_SCHEMA_VERSION;
+  } else if (globalWithDb.__edilasisteDbSchemaVersion !== DB_SCHEMA_VERSION) {
+    createSchema(db);
+    globalWithDb.__edilasisteDbSchemaVersion = DB_SCHEMA_VERSION;
   }
-  return globalWithDb.__edilasisteDb;
+  return db;
 }
 
 export function getUserById(id: string): User | null {
@@ -416,6 +461,7 @@ type ArticleRow = {
   norm_code: string;
   norm_title: string;
   norm_url: string;
+  is_personal?: number;
 };
 
 function readableFragment(text: string) {
@@ -434,15 +480,32 @@ function readableFragment(text: string) {
   );
 }
 
-export function searchArticles(query: string, limit = 6): Citation[] {
+export function searchArticles(
+  query: string,
+  limit = 6,
+  userId?: string,
+): Citation[] {
   const terms = queryTerms(query);
   if (!terms.length) return [];
-  const rows = getDb()
+  const db = getDb();
+  const rows = db
     .prepare(
       `SELECT a.*, n.code as norm_code, n.title as norm_title, n.url as norm_url
        FROM norm_articles a JOIN norms n ON n.id = a.norm_id`,
     )
     .all() as ArticleRow[];
+  if (userId) {
+    const personalRows = db
+      .prepare(
+        `SELECT a.*, n.code as norm_code, n.title as norm_title, n.url as norm_url,
+                1 as is_personal
+         FROM personal_norm_articles a
+         JOIN personal_norms n ON n.id = a.norm_id
+         WHERE a.user_id = ? AND n.user_id = ?`,
+      )
+      .all(userId, userId) as ArticleRow[];
+    rows.push(...personalRows);
+  }
 
   const scored = rows
     .map((row) => {
@@ -489,6 +552,7 @@ export function searchArticles(query: string, limit = 6): Citation[] {
     status: row.status,
     url: row.source_url ?? row.norm_url,
     score: Math.round(score * 10) / 10,
+    ...(row.is_personal ? { isPersonal: true } : {}),
   }));
 }
 
@@ -502,9 +566,12 @@ export function listNorms() {
     .all() as (Record<string, unknown> & { article_count: number })[];
 }
 
-export function listNormsWithArticles(scope?: "nacional" | "municipal") {
+export function listNormsWithArticles(
+  scope?: "nacional" | "municipal",
+  userId?: string,
+) {
   const db = getDb();
-  const norms = (
+  const publicNorms = (
     scope
       ? db
           .prepare("SELECT * FROM norms WHERE scope = ? ORDER BY year DESC, code")
@@ -523,6 +590,34 @@ export function listNormsWithArticles(scope?: "nacional" | "municipal") {
     summary: string;
     updated_at: string;
   }[];
+  const taggedPublicNorms = publicNorms.map((norm) => ({
+    ...norm,
+    isPersonal: false,
+  }));
+  const personalNorms = userId
+    ? (db
+        .prepare(
+          `SELECT id, code, title, type, scope, year, status, entity, url, summary,
+                  created_at AS updated_at
+           FROM personal_norms
+           WHERE user_id = ? ${scope ? "AND scope = ?" : ""}
+           ORDER BY created_at DESC, title, code`,
+        )
+        .all(...(scope ? [userId, scope] : [userId])) as {
+        id: string;
+        code: string;
+        title: string;
+        type: string;
+        scope: string;
+        year: number;
+        status: string;
+        entity: string;
+        url: string;
+        summary: string;
+        updated_at: string;
+      }[]).map((norm) => ({ ...norm, isPersonal: true }))
+    : [];
+  const norms = [...taggedPublicNorms, ...personalNorms];
   const articles = db
     .prepare(
       `SELECT id, norm_id, article, title, text, topics, status, source_url
@@ -546,15 +641,36 @@ export function listNormsWithArticles(scope?: "nacional" | "municipal") {
        WHERE article LIKE 'Fragmento %' GROUP BY norm_id`,
     )
     .all() as { norm_id: string; total: number }[];
+  const personalArticles = userId
+    ? (db
+        .prepare(
+          `SELECT id, norm_id, article, title, text, topics, status, source_url
+           FROM personal_norm_articles
+           WHERE user_id = ?
+           ORDER BY created_at, article`,
+        )
+        .all(userId) as {
+        id: string;
+        norm_id: string;
+        article: string;
+        title: string;
+        text: string;
+        topics: string;
+        status: string;
+        source_url: string;
+      }[])
+    : [];
 
   return norms.map((norm) => ({
     ...norm,
-    articles: articles.filter((article) => article.norm_id === norm.id),
+    articles: [...articles, ...personalArticles].filter(
+      (article) => article.norm_id === norm.id,
+    ),
     fragmentCount: fragments.find((item) => item.norm_id === norm.id)?.total ?? 0,
   }));
 }
 
-export function getCorpusStats() {
+export function getCorpusStats(userId?: string) {
   const db = getDb();
   const norms = db.prepare("SELECT COUNT(*) as total FROM norms").get() as { total: number };
   const articles = db
@@ -563,11 +679,121 @@ export function getCorpusStats() {
   const municipal = db
     .prepare("SELECT COUNT(*) as total FROM norms WHERE scope = 'municipal'")
     .get() as { total: number };
+  const personal = userId
+    ? (db
+        .prepare(
+          `SELECT COUNT(*) as norms,
+                  (SELECT COUNT(*) FROM personal_norm_articles WHERE user_id = ?) as articles,
+                  SUM(CASE WHEN scope = 'municipal' THEN 1 ELSE 0 END) as municipal
+           FROM personal_norms WHERE user_id = ?`,
+        )
+        .get(userId, userId) as {
+        norms: number;
+        articles: number;
+        municipal: number | null;
+      })
+    : { norms: 0, articles: 0, municipal: 0 };
   return {
-    norms: norms.total,
-    articles: articles.total,
-    municipal: municipal.total,
+    norms: norms.total + personal.norms,
+    articles: articles.total + personal.articles,
+    municipal: municipal.total + (personal.municipal ?? 0),
   };
+}
+
+export type SavePersonalNormArticleInput = {
+  userId: string;
+  source: NormSource;
+  code: string;
+  title: string;
+  type: string;
+  scope: "nacional" | "municipal";
+  year: number;
+  entity: string;
+  url: string;
+  summary: string;
+  article: string;
+  articleTitle: string;
+  articleText: string;
+  topics: string;
+};
+
+export function savePersonalNormArticle(input: SavePersonalNormArticleInput) {
+  const db = getDb();
+  return db.transaction(() => {
+    let norm = db
+      .prepare(
+        `SELECT id FROM personal_norms
+         WHERE user_id = ? AND url = ? AND code = ?`,
+      )
+      .get(input.userId, input.url, input.code) as { id: string } | undefined;
+    const now = new Date().toISOString();
+    if (!norm) {
+      norm = { id: randomUUID() };
+      db.prepare(`
+        INSERT INTO personal_norms
+          (id, user_id, source, code, title, type, scope, year, entity, url, summary, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        norm.id,
+        input.userId,
+        input.source,
+        input.code,
+        input.title,
+        input.type,
+        input.scope,
+        input.year,
+        input.entity,
+        input.url,
+        input.summary,
+        now,
+      );
+    }
+
+    const articleId = randomUUID();
+    const inserted = db
+      .prepare(`
+        INSERT OR IGNORE INTO personal_norm_articles
+          (id, user_id, norm_id, article, title, text, topics, source_url, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        articleId,
+        input.userId,
+        norm.id,
+        input.article,
+        input.articleTitle,
+        input.articleText,
+        input.topics,
+        input.url,
+        now,
+      );
+    const existing = db
+      .prepare(
+        `SELECT id FROM personal_norm_articles WHERE norm_id = ? AND article = ?`,
+      )
+      .get(norm.id, input.article) as { id: string } | undefined;
+    if (!existing) throw new Error("No se pudo recuperar el artículo personal.");
+    return { created: inserted.changes > 0, articleId: existing.id };
+  })();
+}
+
+export function deletePersonalNormArticle(userId: string, articleId: string) {
+  const db = getDb();
+  return db.transaction(() => {
+    const removed = db
+      .prepare(
+        "DELETE FROM personal_norm_articles WHERE id = ? AND user_id = ?",
+      )
+      .run(articleId, userId);
+    if (removed.changes === 0) return false;
+    db.prepare(`
+      DELETE FROM personal_norms
+      WHERE user_id = ? AND NOT EXISTS (
+        SELECT 1 FROM personal_norm_articles a WHERE a.norm_id = personal_norms.id
+      )
+    `).run(userId);
+    return true;
+  })();
 }
 
 export function listDossiers(userId?: string): DossierRecord[] {

@@ -80,6 +80,11 @@ function CitationMini({ citation }: { citation: Citation }) {
         <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-forest">
           {citation.normCode}
           <span className="font-normal normal-case text-muted">· {citation.article}</span>
+          {citation.isPersonal && (
+            <span className="rounded-full bg-gold-soft px-1.5 py-0.5 text-[8px] font-medium normal-case text-[#8a6417]">
+              Mi corpus · por verificar
+            </span>
+          )}
           <ExternalLink className="h-2.5 w-2.5 opacity-0 transition-opacity group-hover:opacity-60" />
         </span>
         <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-[#5b625c]">

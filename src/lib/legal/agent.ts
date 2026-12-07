@@ -364,13 +364,17 @@ function looksLikeProse(text: string) {
   return true;
 }
 
-function pickCitations(query: string, type: DocType) {
-  const primary = searchArticles(`${query} ${TYPE_QUERY[type]}`, 24);
-  const byType = searchArticles(TYPE_QUERY[type], 12);
+function pickCitations(query: string, type: DocType, userId?: string) {
+  const primary = searchArticles(`${query} ${TYPE_QUERY[type]}`, 24, userId);
+  const byType = searchArticles(TYPE_QUERY[type], 12, userId);
   const general = searchArticles(
     "derecho de petición requisitos términos autoridad competente respuesta",
     8,
+    userId,
   );
+  const personal = [...primary, ...byType, ...general]
+    .filter((citation) => citation.isPersonal)
+    .slice(0, 2);
   const seen = new Set<string>();
   const curated: Citation[] = [];
   const fragments: Citation[] = [];
@@ -390,12 +394,15 @@ function pickCitations(query: string, type: DocType) {
   const allowed = new Set(TYPE_NORMS[type]);
   const relevant = base.filter(
     (citation) =>
-      allowed.has(citation.normId) &&
+      (citation.isPersonal || allowed.has(citation.normId)) &&
       (type === "control" ||
         type === "proyecto" ||
         !/juntas administradoras locales/i.test(citation.articleTitle)),
   );
-  const candidates = relevant.length >= 3 ? relevant : base;
+  const candidates = [
+    ...personal,
+    ...(relevant.length >= 3 ? relevant : base),
+  ];
   const unique: Citation[] = [];
   const seenText = new Set<string>();
   for (const citation of candidates) {
@@ -431,7 +438,11 @@ function introMessage() {
   ].join("\n");
 }
 
-function deterministicAnalysis(messages: ChatMessage[], profile: CaseProfile): Analysis {
+function deterministicAnalysis(
+  messages: ChatMessage[],
+  profile: CaseProfile,
+  userId?: string,
+): Analysis {
   const userMessages = messages.filter((m) => m.role === "user").map((m) => m.content.trim());
   const all = userMessages.join("\n");
   const last = userMessages[userMessages.length - 1] ?? "";
@@ -443,7 +454,7 @@ function deterministicAnalysis(messages: ChatMessage[], profile: CaseProfile): A
   if (!all || isGreeting) {
     const entity = "Alcaldía Municipal de Popayán";
     const type = profile.type ?? "peticion";
-    const citations = pickCitations("derecho de petición", type);
+    const citations = pickCitations("derecho de petición", type, userId);
     const plan: Plan = {
       type,
       typeLabel: DOC_TYPE_LABELS[type],
@@ -517,6 +528,7 @@ function deterministicAnalysis(messages: ChatMessage[], profile: CaseProfile): A
   const citations = pickCitations(
     `${all} ${entity.includes("Acueducto") ? "servicios públicos Ley 142 término" : ""}`,
     type,
+    userId,
   );
   const plan: Plan = {
     type,
@@ -708,11 +720,15 @@ async function llmAnalysis(
   };
 }
 
-export async function runAgent(messages: ChatMessage[], profile: CaseProfile): Promise<{
+export async function runAgent(
+  messages: ChatMessage[],
+  profile: CaseProfile,
+  userId?: string,
+): Promise<{
   analysis: Analysis;
   message: string;
 }> {
-  const base = deterministicAnalysis(messages, profile);
+  const base = deterministicAnalysis(messages, profile, userId);
   if (llmMode() === "demo") {
     return {
       analysis: base,

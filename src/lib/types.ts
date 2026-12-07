@@ -14,6 +14,8 @@ export type DossierStatus =
 
 export type Role = "edil" | "revisor" | "admin";
 
+export type NormSource = "suin" | "funcionpublica" | "popayan";
+
 export type User = {
   id: string;
   name: string;
@@ -39,6 +41,7 @@ export type Citation = {
   status: string;
   url: string;
   score: number;
+  isPersonal?: boolean;
 };
 
 export type CaseProfile = {

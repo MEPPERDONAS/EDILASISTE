@@ -14,27 +14,66 @@ Consulte el [manual de uso y guion de presentación](./MANUAL_DE_USO_Y_PRESENTAC
 para conocer el recorrido por los módulos, practicar una demostración y revisar
 las limitaciones del piloto.
 
-## Qué incluye
+## Funciones
 
-- **Agente jurídico guiado** para diagnosticar la ruta: derecho de petición,
-  solicitud de información, control político, proyecto normativo o seguimiento.
-- **Plan jurídico** con entidad competente, objetivo, peticiones, evidencia,
-  riesgos, faltantes y nivel de preparación.
-- **Corpus normativo curado** con norma, artículo, vigencia, texto y enlace a la
-  fuente oficial. Incluye normativa nacional y documentos de Popayán (Plan de
-  Desarrollo 2024-2027 y POT).
-- **Documentos** en DOCX y PDF con hechos, fundamentos, peticiones, anexos,
-  firma y advertencia de borrador.
-- **Expediente** con conversación, plan, documento, línea de tiempo y estados
-  (borrador, radicado, respondido, cerrado).
-- **Términos** calculados en días hábiles con festivos colombianos y alertas de
-  vencimiento.
-- **Análisis de archivos** XLSX y PDF con resúmenes, estadísticas, tablas
-  detectadas e informes descargables. Puede cruzar municipio y tema con DANE
-  (DIVIPOLA), SECOP II y el catálogo oficial de datos.gov.co. La redacción con
-  IA externa y las consultas públicas son opcionales.
-- **Modo demostración** cuando no hay clave de IA. El motor usa el corpus local,
-  reglas jurídicas y plantillas; no inventa normas.
+- **Acceso por perfil:** inicio con contraseña para la cuenta ANYELASOL (Edil ·
+  JAL 26 El Sendero) y perfiles de demostración para explorar la aplicación.
+- **Panel:** resumen de expedientes, documentos generados, normas del corpus,
+  alertas de términos, calendario de festivos y accesos rápidos.
+- **Nueva solicitud:** conversación guiada para describir una necesidad;
+  diagnóstico de ruta, entidad competente, objetivo, fundamentos, peticiones,
+  evidencia sugerida, riesgos, faltantes y preparación del caso.
+- **Expedientes y seguimiento:** conservación de conversación, plan, citas,
+  documento y línea de tiempo. Permite controlar estados, registrar radicación,
+  respuestas y notas, y calcular términos en días hábiles colombianos.
+- **Borradores DOCX y PDF:** hechos, fundamentos, solicitudes, anexos y firma
+  del edil, con advertencia de revisión antes de radicar.
+- **Biblioteca normativa:** búsqueda del corpus nacional y municipal, artículos,
+  vigencia y enlaces a fuentes oficiales. Incluye documentos de Popayán, como el
+  Plan de Desarrollo 2024-2027 y el POT. Permite buscar en SUIN-Juriscol,
+  Función Pública y la normatividad municipal de Popayán. Cada perfil puede
+  agregar artículos al corpus de su propia cuenta; debe completar los datos y
+  pegar el texto revisado en la fuente oficial. Esos artículos se usan en sus
+  búsquedas y citas del asistente, sin modificar el corpus común ni pasar por
+  revisión de otra persona.
+- **Plantillas:** cinco rutas para iniciar solicitudes —petición, información,
+  control político, proyecto normativo y seguimiento— además del diagnóstico
+  libre.
+- **Análisis de archivos:** carga temporal de Excel XLSX y PDF con resumen,
+  hallazgos, estadísticas y un informe Markdown descargable. Para XLSX presenta
+  perfiles por columna y gráficos; para PDF extrae texto e intenta detectar
+  tablas.
+- **Cruce opcional con datos oficiales:** consulta DANE (DIVIPOLA), contratos
+  SECOP II y conjuntos relacionados del catálogo datos.gov.co según municipio,
+  departamento y tema. El documento no se envía a esas fuentes.
+- **IA opcional:** si hay proveedor configurado, puede redactar respuestas del
+  agente y, con consentimiento explícito, informes del módulo de análisis. El
+  modo demostración usa reglas y corpus local cuando no hay clave de IA.
+- **Administración:** vista informativa de perfiles, corpus común y estado del
+  piloto. Los artículos personales se gestionan desde la Biblioteca.
+
+## Capturas de pantalla
+
+Vistas del piloto capturadas con Playwright usando datos de demostración:
+
+<table>
+  <tr>
+    <td><strong>Panel</strong><br><img src="./docs/screenshots/panel.png" width="440" alt="Panel con indicadores, alertas y calendario"></td>
+    <td><strong>Nueva solicitud</strong><br><img src="./docs/screenshots/solicitud.png" width="440" alt="Conversación guiada y plan jurídico"></td>
+  </tr>
+  <tr>
+    <td><strong>Expedientes</strong><br><img src="./docs/screenshots/expedientes.png" width="440" alt="Listado de expedientes"></td>
+    <td><strong>Biblioteca normativa</strong><br><img src="./docs/screenshots/biblioteca.png" width="440" alt="Búsqueda del corpus normativo"></td>
+  </tr>
+  <tr>
+    <td><strong>Análisis de archivos</strong><br><img src="./docs/screenshots/analisis.png" width="440" alt="Carga y análisis de Excel y PDF con opciones de IA y fuentes oficiales"></td>
+    <td><strong>Plantillas</strong><br><img src="./docs/screenshots/plantillas.png" width="440" alt="Rutas disponibles como plantillas"></td>
+  </tr>
+  <tr>
+    <td><strong>Administración</strong><br><img src="./docs/screenshots/administracion.png" width="440" alt="Vista informativa de administración del piloto"></td>
+    <td></td>
+  </tr>
+</table>
 
 ## Requisitos
 
@@ -64,11 +103,12 @@ Importe el repositorio en Vercel y conserve el framework **Next.js** y los
 comandos de compilación predeterminados. El piloto crea su SQLite en `/tmp` al
 ejecutarse en Vercel, donde las funciones sí pueden escribir.
 
-Esta base es temporal: los expedientes no tienen persistencia garantizada entre
-instancias o reinicios. Úsela solo para demostración; para conservar datos se
-debe conectar una base de datos externa. No configure `DATABASE_PATH` en
-Vercel. Configure `AUTH_SECRET` con un valor aleatorio largo en las variables
-de entorno de Production, Preview y Development.
+Esta base es temporal: los expedientes y los artículos personales no tienen
+persistencia garantizada entre instancias o reinicios. Úsela solo para
+demostración; para conservar datos se debe conectar una base de datos externa.
+No configure `DATABASE_PATH` en Vercel. Configure `AUTH_SECRET` con
+un valor aleatorio largo en las variables de entorno de Production, Preview y
+Development.
 
 ## Acceso
 
@@ -76,14 +116,14 @@ La cuenta **ANYELASOL** inicia sesión con usuario y contraseña; el usuario se
 crea al inicializar la base de datos. Defina `ANYELASOL_PASSWORD` como variable
 de entorno secreta en local y en Vercel para habilitarla. No incluya la
 contraseña en el código ni en el repositorio. Los perfiles de demostración
-adicionales siguen disponibles sin contraseña únicamente para explorar el piloto:
+adicionales siguen disponibles sin contraseña para explorar el piloto:
 
 | Perfil | Rol | JAL |
 | --- | --- | --- |
 | ANYELASOL | Edil | JAL 26 El Sendero |
-| Ana María Velasco | Edil | JAL Comuna 5 |
-| Jorge Enrique Paz | Edil | JAL Comuna 8 |
-| Diana Carolina Ruiz | Edil | JAL Comuna 2 |
+| RAMON \| MABEL OMAR FELMAN | Edil | JAL Sendero |
+| Jorge Iván Muñoz | Edil | JAL Comuna 8 |
+| Diana Carolina Paz | Edil | JAL Corregimiento de Santa Bárbara |
 | Carlos Andrés Muñoz | Revisor jurídico | Secretaría Jurídica |
 
 ## Variables de entorno
@@ -138,6 +178,8 @@ src/
     auth.ts            Sesión HMAC para la demo
     corpus.ts          Corpus normativo curado
     db.ts              SQLite, siembra, búsqueda y expedientes
+docs/
+  screenshots/         Capturas Playwright de los módulos del piloto
 corpus/
   text/                Texto procesado del PDM y la Ley 136
 data/                  Base de datos local (ignorada por git)
@@ -177,3 +219,15 @@ data/                  Base de datos local (ignorada por git)
   oficial enlazada.
 - El corpus del piloto es curado y no exhaustivo. La validación jurídica previa
   a producción está a cargo del revisor del piloto.
+- La búsqueda nacional usa Bing para descubrir resultados de SUIN-Juriscol y
+  Función Pública; solo se muestran enlaces HTTPS de fuentes oficiales. Los
+  términos de búsqueda se envían a Bing, pero no se envían archivos. La
+  normatividad de Popayán se consulta directamente. Si Bing no encuentra una
+  fuente nacional, se ofrece su portal oficial para búsqueda manual. Cada
+  artículo que el usuario agrega queda en el corpus de su perfil y no se comparte
+  con el corpus común. Antes de guardarlo, el usuario debe transcribir y confirmar
+  el texto completo consultado en la fuente oficial.
+- Los perfiles de demostración no tienen contraseña: cualquiera puede iniciar
+  sesión con esos perfiles y acceder a su corpus asociado. La separación es por
+  perfil, no una garantía de identidad privada. En Vercel, además, SQLite en
+  `/tmp` no garantiza conservar los artículos entre instancias o reinicios.

@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { CitationCard } from "@/components/citation-card";
+import { NormWebSearch } from "@/components/norm-web-search";
+import { PersonalArticleActions } from "@/components/personal-article-actions";
 import { Badge } from "@/components/ui/badge";
 import { requireSession } from "@/lib/auth";
 import {
@@ -23,7 +25,7 @@ import { cn } from "@/lib/utils";
 export default async function BibliotecaPage(
   props: PageProps<"/app/biblioteca">,
 ) {
-  await requireSession();
+  const user = await requireSession();
   const searchParams = await props.searchParams;
   const rawQuery = Array.isArray(searchParams.q) ? searchParams.q[0] : searchParams.q;
   const rawScope = Array.isArray(searchParams.ambito)
@@ -32,14 +34,14 @@ export default async function BibliotecaPage(
   const query = (rawQuery ?? "").trim();
   const scope =
     rawScope === "nacional" || rawScope === "municipal" ? rawScope : undefined;
-  const stats = getCorpusStats();
-  const norms = listNormsWithArticles(scope);
-  const results = query ? searchArticles(query, 20) : [];
+  const stats = getCorpusStats(user.id);
+  const norms = listNormsWithArticles(scope, user.id);
+  const results = query ? searchArticles(query, 20, user.id) : [];
 
   return (
     <AppShell
       title="Biblioteca normativa"
-      subtitle={`${stats.norms} normas · ${stats.articles} artículos y fragmentos indexados`}
+      subtitle={`${stats.norms} normas · ${stats.articles} artículos y fragmentos`}
     >
       <div className="mx-auto max-w-6xl space-y-5">
         <section className="paper-card p-5">
@@ -47,17 +49,16 @@ export default async function BibliotecaPage(
             <div>
               <h2 className="flex items-center gap-2 text-sm font-semibold">
                 <BookOpenCheck className="h-4 w-4 text-forest" />
-                Corpus del piloto Popayán
+                Corpus común y mis artículos
               </h2>
               <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-muted">
-                Normativa nacional y documentos municipales organizados por
-                artículo. Cada fragmento conserva su estado de vigencia y el
-                enlace a la fuente oficial.
+                Consulta el corpus común del piloto y tus artículos privados.
+                Estos últimos solo se usan en tus búsquedas y conversaciones.
               </p>
             </div>
             <div className="flex gap-2">
               <Badge tone="green">{stats.norms} normas</Badge>
-              <Badge tone="gold">{stats.articles} fragmentos</Badge>
+              <Badge tone="gold">{stats.articles} artículos y fragmentos</Badge>
               <Badge tone="blue">{stats.municipal} municipales</Badge>
             </div>
           </div>
@@ -112,6 +113,8 @@ export default async function BibliotecaPage(
           </div>
         </section>
 
+        <NormWebSearch />
+
         {query ? (
           <section className="space-y-3">
             <div className="flex items-center justify-between">
@@ -164,6 +167,9 @@ export default async function BibliotecaPage(
                         <Badge tone={norm.scope === "municipal" ? "blue" : "muted"}>
                           {norm.scope}
                         </Badge>
+                        {norm.isPersonal && (
+                          <Badge tone="gold">Mi corpus privado</Badge>
+                        )}
                       </div>
                       <p className="mt-1 text-[11px] leading-relaxed text-muted">
                         {norm.title}
@@ -216,6 +222,11 @@ export default async function BibliotecaPage(
                         <p className="mt-2 text-[11px] leading-relaxed text-[#4d544e]">
                           {article.text}
                         </p>
+                        {norm.isPersonal && (
+                          <div className="mt-2">
+                            <PersonalArticleActions articleId={article.id} />
+                          </div>
+                        )}
                         <div className="mt-2 flex flex-wrap gap-1">
                           {article.topics.split(",").map((topic) => (
                             <span

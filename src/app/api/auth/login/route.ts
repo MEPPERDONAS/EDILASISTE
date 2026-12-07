@@ -16,8 +16,11 @@ export async function POST(request: Request) {
   let user = null;
 
   if (username !== null || password !== null) {
-    if (typeof username === "string" && username.trim().toUpperCase() === "ANYELASOL" &&
-        !process.env.ANYELASOL_PASSWORD) {
+    if (
+      typeof username === "string" &&
+      username.trim().toUpperCase() === "ANYELASOL" &&
+      !process.env.ANYELASOL_PASSWORD
+    ) {
       return NextResponse.redirect(new URL("/login?error=config", request.url), 303);
     }
     if (typeof username === "string" && typeof password === "string") {

@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       : {};
 
   try {
-    const { analysis, message } = await runAgent(messages, profile);
+    const { analysis, message } = await runAgent(messages, profile, user.id);
     return Response.json({
       message,
       plan: analysis.plan,

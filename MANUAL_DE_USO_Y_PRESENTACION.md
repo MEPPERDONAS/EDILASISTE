@@ -23,8 +23,9 @@ y radicarse por la persona responsable.
    lateral.
 
 La cuenta **ANYELASOL — Edil · JAL 26 El Sendero** inicia con contraseña. Los
-otros perfiles sin contraseña sirven solo para explorar el sistema y no son un
-mecanismo adecuado para proteger información real.
+perfiles de demostración no tienen contraseña; cualquier visitante puede
+ingresar con uno de ellos. No los use para información que requiera privacidad
+de identidad.
 
 ## 3. Módulos y funciones
 
@@ -163,10 +164,24 @@ documentos municipales de Popayán.
 - Filtre por **Todo el corpus**, **Normativa nacional** o **Popayán**.
 - Abra una norma para leer sus artículos, temas y estado de vigencia.
 - Use el enlace **Fuente oficial** para contrastar el contenido con su fuente.
+- En **Buscar en fuentes oficiales**, consulte SUIN-Juriscol, Función Pública y
+  la lista de normatividad de la Alcaldía de Popayán. Para SUIN y Función
+  Pública, el término se envía a Bing y los resultados se filtran para mostrar
+  únicamente enlaces de esos dominios oficiales; Popayán se consulta
+  directamente. Si Bing no encuentra páginas indexadas de una fuente nacional,
+  se ofrece un enlace para continuar en su portal oficial.
+- Pulse **Agregar a mi corpus** y complete la identificación, tipo, año y
+  artículo. Abra la fuente oficial y pegue el texto completo del artículo;
+  confirme que corresponde al texto consultado, no al resumen del buscador.
+- El artículo queda de inmediato en el corpus privado de su perfil, aparece en
+  la biblioteca y puede usarse como cita en sus consultas al asistente. No se
+  incorpora al corpus común ni requiere aprobación de un revisor.
+- Puede agregar varios artículos de una misma norma y quitar los propios desde
+  **Biblioteca normativa**.
 
-Las citas del agente proceden del corpus disponible, que es curado y no
-exhaustivo. La biblioteca no reemplaza la comprobación de vigencia ni la
-consulta del texto oficial.
+Las citas del agente combinan el corpus común con los artículos del perfil
+activo. El texto personal conserva su enlace y estado **por verificar**; confirme
+la vigencia antes de usarlo en un documento.
 
 ### Análisis de archivos
 
@@ -308,9 +323,15 @@ con las limitaciones del piloto.
 - Los documentos son borradores. Requieren revisión jurídica, ajustes,
   aprobación, firma y radicación por las personas competentes.
 - En el despliegue de demostración sobre Vercel, la SQLite local se almacena en
-  espacio temporal. No se debe asumir que los expedientes persistirán entre
-  reinicios o instancias. Para conservar información se requiere una base de
-  datos externa configurada para producción.
+  espacio temporal. No se debe asumir que los expedientes ni los artículos
+  personales persistirán entre reinicios o instancias. Para conservarlos se
+  requiere una base de datos externa configurada para producción.
+- Los perfiles de demostración no tienen contraseña. Aunque los artículos se
+  separan por perfil, cualquier persona puede entrar con esos perfiles y ver
+  los artículos asociados. La separación no garantiza privacidad de identidad.
+- Las búsquedas nacionales envían únicamente los términos escritos a Bing;
+  no se envían archivos. Los resultados pueden ser incompletos y deben
+  verificarse directamente en los portales oficiales.
 - No cargue información sensible ni use el piloto como archivo oficial de
   expedientes.
 - Para el módulo de análisis, no autorice el envío a IA externa de archivos que
