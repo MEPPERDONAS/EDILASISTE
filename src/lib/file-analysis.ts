@@ -1,4 +1,4 @@
-import { PDFParse } from "pdf-parse";
+import { DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 import { readSheet } from "read-excel-file/node";
 import type { CellValue, SheetData } from "read-excel-file/node";
 
@@ -326,6 +326,8 @@ export async function analyzePdf(
   fileName: string,
   buffer: Buffer,
 ): Promise<AnalysisDraft> {
+  Object.assign(globalThis, { DOMMatrix, ImageData, Path2D });
+  const { PDFParse } = await import("pdf-parse");
   const parser = new PDFParse({ data: buffer });
   try {
     const textResult = await parser.getText({
