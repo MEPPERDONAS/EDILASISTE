@@ -30,7 +30,9 @@ las limitaciones del piloto.
 - **Términos** calculados en días hábiles con festivos colombianos y alertas de
   vencimiento.
 - **Análisis de archivos** XLSX y PDF con resúmenes, estadísticas, tablas
-  detectadas e informes descargables. La redacción con IA externa es opcional.
+  detectadas e informes descargables. Puede cruzar municipio y tema con DANE
+  (DIVIPOLA), SECOP II y el catálogo oficial de datos.gov.co. La redacción con
+  IA externa y las consultas públicas son opcionales.
 - **Modo demostración** cuando no hay clave de IA. El motor usa el corpus local,
   reglas jurídicas y plantillas; no inventa normas.
 
@@ -68,12 +70,17 @@ debe conectar una base de datos externa. No configure `DATABASE_PATH` en
 Vercel. Configure `AUTH_SECRET` con un valor aleatorio largo en las variables
 de entorno de Production, Preview y Development.
 
-## Perfiles de demostración
+## Acceso
 
-El acceso no usa contraseña en el piloto. Desde `/login` puede entrar como:
+La cuenta **ANYELASOL** inicia sesión con usuario y contraseña; el usuario se
+crea al inicializar la base de datos. Defina `ANYELASOL_PASSWORD` como variable
+de entorno secreta en local y en Vercel para habilitarla. No incluya la
+contraseña en el código ni en el repositorio. Los perfiles de demostración
+adicionales siguen disponibles sin contraseña únicamente para explorar el piloto:
 
 | Perfil | Rol | JAL |
 | --- | --- | --- |
+| ANYELASOL | Edil | JAL 26 El Sendero |
 | Ana María Velasco | Edil | JAL Comuna 5 |
 | Jorge Enrique Paz | Edil | JAL Comuna 8 |
 | Diana Carolina Ruiz | Edil | JAL Comuna 2 |
@@ -98,6 +105,7 @@ OPENAI_MODEL=gpt-4.1-mini
 # Producción con HTTPS
 # AUTH_SECRET=un-secreto-largo-y-aleatorio
 # AUTH_COOKIE_SECURE=true
+# ANYELASOL_PASSWORD=<configúrela como secreto, no la escriba aquí>
 
 # Ruta alternativa de la base SQLite
 # DATABASE_PATH=/ruta/a/edilasiste.db
@@ -154,6 +162,12 @@ data/                  Base de datos local (ignorada por git)
 - La IA externa para los informes solo se usa tras marcar el consentimiento en
   cada análisis; se envía al proveedor configurado un resumen y una muestra del
   contenido. Sin consentimiento, el procesamiento es local.
+- El cruce con fuentes oficiales también requiere activarse en cada análisis.
+  Solo se consultan el municipio, departamento y tema indicados; el archivo no
+  se envía a DANE, SECOP II ni datos.gov.co. El módulo valida el territorio con
+  DIVIPOLA, busca contratos de SECOP II por ubicación y tema, y lista conjuntos
+  oficiales del catálogo relacionados con el tema. Son consultas de lectura,
+  limitadas y no exhaustivas; confirme los resultados en cada fuente.
 - Los PDF escaneados requieren OCR previo. La detección automática de tablas en
   PDF puede no reconocer todas las estructuras.
 - Los documentos son **borradores asistidos**. Requieren revisión jurídica,

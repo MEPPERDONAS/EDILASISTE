@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, scrypt, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getUserById } from "@/lib/db";
@@ -31,6 +31,34 @@ export function verifySessionValue(value: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+function derivePasswordHash(password: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, "edilasiste:anyelasol:password:v1", 64, (error, key) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve(key);
+    });
+  });
+}
+
+export async function authenticateAnyelasol(
+  username: string,
+  password: string,
+): Promise<User | null> {
+  if (username.trim().toUpperCase() !== "ANYELASOL" || password.length > 128) {
+    return null;
+  }
+  const configuredPassword = process.env.ANYELASOL_PASSWORD;
+  if (!configuredPassword || configuredPassword.length > 128) return null;
+
+  const expectedHash = await derivePasswordHash(configuredPassword);
+  const providedHash = await derivePasswordHash(password);
+  if (!timingSafeEqual(expectedHash, providedHash)) return null;
+  return getUserById("u-anyelasol");
 }
 
 export async function getSession(): Promise<User | null> {

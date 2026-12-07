@@ -136,12 +136,21 @@ function createSchema(db: Database.Database) {
 const DEMO_USERS = [
   {
     id: "u-ana",
-    name: "RAMON ANYELA MABEL OMAR FELMAN",
+    name: "RAMON | MABEL OMAR FELMAN",
     email: "ramon.felman@example.com",
     role: "edil",
     jal: "JAL Sendero",
     position: "Edil · JAL Sendero",
     color: "#0f5132",
+  },
+  {
+    id: "u-anyelasol",
+    name: "ANYELASOL",
+    email: "anyelasol@example.com",
+    role: "edil",
+    jal: "JAL 26 El Sendero",
+    position: "Edil · JAL 26 El Sendero",
+    color: "#8a4b16",
   },
   {
     id: "u-jorge",
@@ -231,9 +240,29 @@ function seed(db: Database.Database) {
   const count = db
     .prepare("SELECT COUNT(*) as total FROM norms")
     .get() as { total: number };
-  if (count.total > 0) return;
-
   const now = new Date().toISOString();
+  if (count.total > 0) {
+    const account = DEMO_USERS.find((user) => user.id === "u-anyelasol");
+    if (account) {
+      db.prepare(`
+        INSERT OR IGNORE INTO users
+          (id, name, email, role, municipality_id, jal, position, avatar_color, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        account.id,
+        account.name,
+        account.email,
+        account.role,
+        "popayan",
+        account.jal,
+        account.position,
+        account.color,
+        now,
+      );
+    }
+    return;
+  }
+
   const insertMunicipality = db.prepare(
     "INSERT INTO municipalities (id, name, department) VALUES (?, ?, ?)",
   );

@@ -6,6 +6,7 @@ import {
   BarChart3,
   CheckCircle2,
   Download,
+  ExternalLink,
   FileSpreadsheet,
   FileText,
   Loader2,
@@ -30,6 +31,62 @@ function downloadReport(result: FileAnalysis) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isOfficialComparison(
+  value: unknown,
+): value is NonNullable<FileAnalysis["officialComparison"]> {
+  if (!isRecord(value)) return false;
+  const comparison = value;
+  const secop = comparison.secop;
+  const catalog = comparison.catalog;
+  const sourceIsValid = (source: unknown) =>
+    isRecord(source) &&
+    "status" in source &&
+    (source.status === "ok" || source.status === "error") &&
+    "sourceUrl" in source &&
+    typeof source.sourceUrl === "string" &&
+    source.sourceUrl.startsWith("https://www.datos.gov.co/") &&
+    "message" in source &&
+    typeof source.message === "string";
+  return (
+    typeof comparison.municipality === "string" &&
+    typeof comparison.department === "string" &&
+    typeof comparison.topic === "string" &&
+    typeof comparison.consultedAt === "string" &&
+    sourceIsValid(comparison.dane) &&
+    isRecord(secop) &&
+    sourceIsValid(secop) &&
+    Array.isArray(secop.records) &&
+    secop.records.every(
+      (record) =>
+        isRecord(record) &&
+        "entity" in record &&
+        typeof record.entity === "string" &&
+        "subject" in record &&
+        typeof record.subject === "string",
+    ) &&
+    isRecord(catalog) &&
+    sourceIsValid(catalog) &&
+    Array.isArray(catalog.datasets) &&
+    catalog.datasets.every(
+      (dataset) =>
+        isRecord(dataset) &&
+        "id" in dataset &&
+        typeof dataset.id === "string" &&
+        "name" in dataset &&
+        typeof dataset.name === "string" &&
+        "publisher" in dataset &&
+        typeof dataset.publisher === "string" &&
+        "url" in dataset &&
+        typeof dataset.url === "string" &&
+        dataset.url.startsWith("https://www.datos.gov.co/"),
+    )
+  );
+}
+
 function isFileAnalysis(value: unknown): value is FileAnalysis {
   if (typeof value !== "object" || value === null) return false;
   const analysis = value as Record<string, unknown>;
@@ -50,7 +107,9 @@ function isFileAnalysis(value: unknown): value is FileAnalysis {
         "value" in metric &&
         typeof metric.value === "string",
     ) &&
-    (analysis.mode === "local" || analysis.mode === "ia")
+    (analysis.mode === "local" || analysis.mode === "ia") &&
+    (analysis.officialComparison === undefined ||
+      isOfficialComparison(analysis.officialComparison))
   );
 }
 
@@ -163,6 +222,137 @@ function AnalysisResults({ result }: { result: FileAnalysis }) {
 
       {result.chart && <DistributionChart chart={result.chart} />}
 
+      {result.officialComparison && (
+        <section className="paper-card space-y-4 p-5">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <ExternalLink className="h-4 w-4 text-forest" />
+              Cruce con fuentes oficiales
+            </h2>
+            <p className="mt-1 text-[10px] text-muted">
+              Tema: {result.officialComparison.topic} · Territorio:{" "}
+              {result.officialComparison.municipality},{" "}
+              {result.officialComparison.department}
+            </p>
+            <p className="mt-1 text-[10px] text-muted">
+              Consulta: {new Date(result.officialComparison.consultedAt).toLocaleString("es-CO")}
+            </p>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="rounded-lg border border-line p-3">
+              <h3 className="text-xs font-semibold">DANE · DIVIPOLA</h3>
+              <p className="mt-1 text-[10px] leading-relaxed text-muted">
+                {result.officialComparison.dane.message}
+                {result.officialComparison.dane.municipalityCode &&
+                  ` Código: ${result.officialComparison.dane.municipalityCode}.`}
+              </p>
+              <a
+                className="mt-2 inline-flex items-center gap-1 text-[10px] font-medium text-forest underline"
+                href={result.officialComparison.dane.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Abrir fuente <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+
+            <div className="rounded-lg border border-line p-3">
+              <h3 className="text-xs font-semibold">SECOP II · Contratos</h3>
+              <p className="mt-1 text-[10px] leading-relaxed text-muted">
+                {result.officialComparison.secop.message}
+                {result.officialComparison.secop.total !== undefined &&
+                  ` Coincidencias: ${numberFormat.format(result.officialComparison.secop.total)}.`}
+              </p>
+              <a
+                className="mt-2 inline-flex items-center gap-1 text-[10px] font-medium text-forest underline"
+                href={result.officialComparison.secop.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Abrir fuente <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+
+            <div className="rounded-lg border border-line p-3">
+              <h3 className="text-xs font-semibold">datos.gov.co · Catálogo</h3>
+              <p className="mt-1 text-[10px] leading-relaxed text-muted">
+                {result.officialComparison.catalog.message}
+              </p>
+              <a
+                className="mt-2 inline-flex items-center gap-1 text-[10px] font-medium text-forest underline"
+                href={result.officialComparison.catalog.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Abrir fuente <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+          </div>
+
+          {result.officialComparison.secop.records.length > 0 && (
+            <div className="overflow-x-auto">
+              <h3 className="mb-2 text-xs font-semibold">
+                Contratos coincidentes (muestra más reciente, máximo 8)
+              </h3>
+              <table className="w-full min-w-[600px] text-left text-[10px]">
+                <thead className="bg-[#fbfaf6] text-muted">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Entidad</th>
+                    <th className="px-3 py-2 font-medium">Objeto publicado</th>
+                    <th className="px-3 py-2 text-right font-medium">Valor</th>
+                    <th className="px-3 py-2 font-medium">Firma</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {result.officialComparison.secop.records.map((record, index) => (
+                    <tr key={`${record.entity}-${index}`}>
+                      <td className="max-w-40 px-3 py-2 font-medium">{record.entity}</td>
+                      <td className="max-w-80 px-3 py-2 text-muted">{record.subject}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right">
+                        {record.value ? `$${record.value}` : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-muted">
+                        {record.signedAt
+                          ? new Date(record.signedAt).toLocaleDateString("es-CO")
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {result.officialComparison.catalog.datasets.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-xs font-semibold">Conjuntos oficiales relacionados</h3>
+              <ul className="space-y-1">
+                {result.officialComparison.catalog.datasets.map((dataset) => (
+                  <li key={dataset.id} className="text-[10px] leading-relaxed">
+                    <a
+                      className="font-medium text-forest underline"
+                      href={dataset.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {dataset.name}
+                    </a>
+                    <span className="text-muted"> · {dataset.publisher}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <p className="border-t border-line pt-3 text-[10px] leading-relaxed text-muted">
+            Son referencias y resultados limitados al filtro consultado, no una
+            verificación definitiva del documento. Confirme cobertura, vigencia
+            y datos completos en cada fuente.
+          </p>
+        </section>
+      )}
+
       {result.columns && result.columns.length > 0 && (
         <section className="paper-card overflow-hidden">
           <div className="border-b border-line px-5 py-4">
@@ -274,6 +464,10 @@ function AnalysisResults({ result }: { result: FileAnalysis }) {
 export function FileAnalysisWorkspace() {
   const [file, setFile] = React.useState<File | null>(null);
   const [allowAi, setAllowAi] = React.useState(false);
+  const [useOfficialData, setUseOfficialData] = React.useState(false);
+  const [municipality, setMunicipality] = React.useState("Popayán");
+  const [department, setDepartment] = React.useState("Cauca");
+  const [topic, setTopic] = React.useState("");
   const [result, setResult] = React.useState<FileAnalysis | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -287,6 +481,12 @@ export function FileAnalysisWorkspace() {
     const formData = new FormData();
     formData.set("file", file);
     formData.set("allowAi", String(allowAi));
+    formData.set("useOfficialData", String(useOfficialData));
+    if (useOfficialData) {
+      formData.set("municipality", municipality);
+      formData.set("department", department);
+      formData.set("topic", topic);
+    }
     try {
       const response = await fetch("/api/analysis", { method: "POST", body: formData });
       const payload: unknown = await response.json();
@@ -380,6 +580,62 @@ export function FileAnalysisWorkspace() {
             </span>
           </label>
 
+          <div className="rounded-xl border border-line bg-white p-3.5">
+            <label className="flex items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={useOfficialData}
+                onChange={(event) => setUseOfficialData(event.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#0f5132]"
+              />
+              <span>
+                <span className="block text-xs font-medium text-ink">
+                  Cruzar con DANE, SECOP II y datos.gov.co
+                </span>
+                <span className="mt-1 block text-[10px] leading-relaxed text-muted">
+                  Consulta DIVIPOLA, contratos y el catálogo de datos oficiales.
+                  Solo se envían el municipio, departamento y tema; el archivo
+                  no se comparte con esas fuentes.
+                </span>
+              </span>
+            </label>
+            {useOfficialData && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <label className="text-[10px] font-medium text-muted">
+                  Municipio
+                  <input
+                    className="mt-1 w-full rounded-md border border-line px-3 py-2 text-xs text-ink"
+                    value={municipality}
+                    onChange={(event) => setMunicipality(event.target.value)}
+                    maxLength={80}
+                    required
+                  />
+                </label>
+                <label className="text-[10px] font-medium text-muted">
+                  Departamento
+                  <input
+                    className="mt-1 w-full rounded-md border border-line px-3 py-2 text-xs text-ink"
+                    value={department}
+                    onChange={(event) => setDepartment(event.target.value)}
+                    maxLength={80}
+                    required
+                  />
+                </label>
+                <label className="text-[10px] font-medium text-muted">
+                  Tema que aparece en el documento
+                  <input
+                    className="mt-1 w-full rounded-md border border-line px-3 py-2 text-xs text-ink"
+                    value={topic}
+                    onChange={(event) => setTopic(event.target.value)}
+                    placeholder="Ej.: alcantarillado, parque"
+                    maxLength={80}
+                    required
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
           {error && (
             <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs text-danger" role="alert">
               {error}
@@ -389,7 +645,13 @@ export function FileAnalysisWorkspace() {
           <Button
             className="w-full sm:w-auto"
             type="submit"
-            disabled={!file || file.size > MAX_FILE_SIZE || loading}
+            disabled={
+              !file ||
+              file.size > MAX_FILE_SIZE ||
+              loading ||
+              (useOfficialData &&
+                (!municipality.trim() || !department.trim() || !topic.trim()))
+            }
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -412,7 +674,8 @@ export function FileAnalysisWorkspace() {
       {loading && (
         <div className="paper-card flex items-center gap-3 p-5 text-xs text-muted" role="status">
           <Loader2 className="h-4 w-4 animate-spin text-forest" />
-          Extrayendo datos y preparando el informe. Los archivos grandes pueden tardar unos segundos.
+          Analizando el archivo y preparando el informe. Si se seleccionaron fuentes
+          oficiales, la consulta externa también puede tardar unos segundos.
         </div>
       )}
 

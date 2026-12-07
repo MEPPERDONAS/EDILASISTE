@@ -15,14 +15,16 @@ y radicarse por la persona responsable.
 
 1. Abra la dirección web donde está desplegado el piloto.
 2. Seleccione **Entrar al piloto**.
-3. En la pantalla de acceso, elija uno de los perfiles de demostración. El
-   piloto no solicita contraseña.
+3. Para la cuenta **ANYELASOL**, escriba ese usuario y la contraseña asignada.
+   La variable secreta `ANYELASOL_PASSWORD` debe estar configurada en el
+   entorno del despliegue. Los perfiles de demostración siguen disponibles sin
+   contraseña para explorar el piloto.
 4. Se abrirá el panel de trabajo. Para salir, use **Cerrar sesión** en el menú
    lateral.
 
-Entre los perfiles de demostración se encuentra **RAMON ANYELA MABEL OMAR
-FELMAN — Edil · JAL Sendero**. Los perfiles sirven para explorar el sistema; no
-son un mecanismo de autenticación adecuado para proteger información real.
+La cuenta **ANYELASOL — Edil · JAL 26 El Sendero** inicia con contraseña. Los
+otros perfiles sin contraseña sirven solo para explorar el sistema y no son un
+mecanismo adecuado para proteger información real.
 
 ## 3. Módulos y funciones
 
@@ -184,6 +186,22 @@ resumen y hallazgos:
   se envían al proveedor configurado el resumen y una muestra del contenido.
   Sin marcarla, el análisis se calcula en el servidor y no requiere proveedor
   externo.
+- **Cruzar con DANE, SECOP II y datos.gov.co** también es opcional. Marque la
+  casilla e indique el municipio, departamento y tema que aparece en el
+  documento. El módulo verifica el municipio y su código DIVIPOLA publicado por
+  DANE, busca contratos de SECOP II para ese territorio y término, y propone
+  conjuntos del catálogo oficial de datos.gov.co relacionados con el tema. En
+  el resultado puede abrir las fuentes y revisar una muestra de hasta ocho
+  contratos; el informe descargable incorpora las referencias.
+- Al consultar fuentes oficiales, **solo se envían municipio, departamento y
+  tema** a la plataforma de datos abiertos. El archivo, sus filas y el texto
+  extraído no se envían a esas fuentes. La búsqueda del catálogo muestra hasta
+  cinco conjuntos etiquetados como oficiales y la consulta de contratos es una
+  muestra limitada; no representa necesariamente todos los datos relacionados.
+- Use términos breves que se encuentren en el documento (por ejemplo,
+  “alcantarillado” o “parque”). Compruebe que el municipio y departamento
+  coincidan con DIVIPOLA. Los resultados son referencias públicas; verifique
+  filtros, cifras, estado y vigencia en las páginas oficiales antes de usarlos.
 
 El archivo y el resultado no se guardan en expedientes. Revise las estadísticas
 y los hallazgos contra el archivo original; un resumen automatizado puede
@@ -297,6 +315,9 @@ con las limitaciones del piloto.
   expedientes.
 - Para el módulo de análisis, no autorice el envío a IA externa de archivos que
   contengan información que no esté permitido compartir con el proveedor.
+- Las consultas externas del módulo de análisis no modifican las bases oficiales
+  y no guardan los documentos cargados. El catálogo y SECOP pueden cambiar o
+  limitar el acceso; confirme siempre los registros directamente en sus fuentes.
 
 ## 7. Resumen de un minuto
 

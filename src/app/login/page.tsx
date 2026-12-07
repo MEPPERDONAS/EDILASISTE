@@ -36,6 +36,8 @@ export default async function LoginPage(props: PageProps<"/login">) {
   const users = listUsers();
   const searchParams = await props.searchParams;
   const hasError = searchParams.error === "1";
+  const hasConfigurationError = searchParams.error === "config";
+  const demoUsers = users.filter((user) => user.id !== "u-anyelasol");
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.05fr]">
@@ -90,25 +92,68 @@ export default async function LoginPage(props: PageProps<"/login">) {
           </div>
           <div className="mb-6">
             <Badge tone="green">
-              <Sparkles className="h-3 w-3" /> Acceso de demostración
+              <Sparkles className="h-3 w-3" /> Inicio de sesión
             </Badge>
             <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">
-              Elija un perfil para entrar
+              Ingrese a EdilAsiste
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              El piloto no usa contraseña. Seleccione un perfil para explorar el
-              espacio de trabajo con datos de ejemplo de Popayán.
+              Inicie sesión con sus credenciales o use uno de los perfiles de
+              demostración.
             </p>
           </div>
 
-          {hasError && (
+          {(hasError || hasConfigurationError) && (
             <p className="mb-4 rounded-xl border border-[#f0d2cb] bg-danger-soft px-3 py-2 text-xs text-danger">
-              No fue posible iniciar sesión. Intente de nuevo.
+              {hasConfigurationError
+                ? "La cuenta ANYELASOL aún no está habilitada. Configure ANYELASOL_PASSWORD en las variables de entorno."
+                : "Usuario o contraseña incorrectos. Intente de nuevo."}
             </p>
           )}
 
+          <form
+            action="/api/auth/login"
+            method="post"
+            className="space-y-3 rounded-xl border border-line bg-white p-4"
+          >
+            <label className="block text-xs font-medium text-ink">
+              Usuario
+              <input
+                name="username"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                defaultValue="ANYELASOL"
+                required
+                className="mt-1.5 w-full rounded-lg border border-line px-3 py-2.5 text-sm"
+              />
+            </label>
+            <label className="block text-xs font-medium text-ink">
+              Contraseña
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                className="mt-1.5 w-full rounded-lg border border-line px-3 py-2.5 text-sm"
+              />
+            </label>
+            <button
+              type="submit"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-forest px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-forest-dark"
+            >
+              Iniciar sesión <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
+
+          <div className="my-5 flex items-center gap-3 text-[10px] uppercase tracking-wide text-muted">
+            <span className="h-px flex-1 bg-line" />
+            Acceso de demostración sin contraseña
+            <span className="h-px flex-1 bg-line" />
+          </div>
+
           <div className="space-y-2.5">
-            {users.map((user) => (
+            {demoUsers.map((user) => (
               <form key={user.id} action="/api/auth/login" method="post">
                 <input type="hidden" name="userId" value={user.id} />
                 <button

@@ -7,6 +7,10 @@ import {
   FileAnalysisError,
   type FileAnalysis,
 } from "@/lib/file-analysis";
+import {
+  compareWithOfficialData,
+  officialComparisonMarkdown,
+} from "@/lib/official-data";
 
 export const runtime = "nodejs";
 
@@ -72,6 +76,39 @@ export async function POST(request: Request) {
     );
   }
 
+  const useOfficialData = form.get("useOfficialData") === "true";
+  let officialQuery: { municipality: string; department: string; topic: string } | undefined;
+  if (useOfficialData) {
+    const rawMunicipality = form.get("municipality");
+    const rawDepartment = form.get("department");
+    const rawTopic = form.get("topic");
+    if (
+      typeof rawMunicipality !== "string" ||
+      typeof rawDepartment !== "string" ||
+      typeof rawTopic !== "string" ||
+      [rawMunicipality, rawDepartment, rawTopic].some(
+        (value) => value.trim().length < 2 || value.trim().length > 80,
+      )
+    ) {
+      return Response.json(
+        { error: "Indique municipio, departamento y tema (entre 2 y 80 caracteres) para consultar fuentes oficiales." },
+        { status: 400 },
+      );
+    }
+    const values = [rawMunicipality.trim(), rawDepartment.trim(), rawTopic.trim()];
+    if (!values.every((value) => /^[\p{L}\p{N}][\p{L}\p{N}\s'.-]{1,79}$/u.test(value))) {
+      return Response.json(
+        { error: "El municipio, departamento y tema solo pueden contener letras, números, espacios, apóstrofes, puntos o guiones." },
+        { status: 400 },
+      );
+    }
+    officialQuery = {
+      municipality: values[0],
+      department: values[1],
+      topic: values[2],
+    };
+  }
+
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
   const isPdf = extension === "pdf";
@@ -120,6 +157,19 @@ export async function POST(request: Request) {
           };
         }
       }
+    }
+
+    if (officialQuery) {
+      const officialComparison = await compareWithOfficialData(
+        officialQuery.municipality,
+        officialQuery.department,
+        officialQuery.topic,
+      );
+      result = {
+        ...result,
+        officialComparison,
+        report: `${result.report}${officialComparisonMarkdown(officialComparison)}`,
+      };
     }
 
     return Response.json(result, { headers: { "Cache-Control": "no-store" } });

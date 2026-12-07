@@ -24,6 +24,42 @@ export type AnalysisChart = {
   labels: string[];
   values: number[];
 };
+export type OfficialComparison = {
+  municipality: string;
+  department: string;
+  topic: string;
+  consultedAt: string;
+  dane: {
+    status: "ok" | "error";
+    sourceUrl: string;
+    message: string;
+    municipalityCode?: string;
+  };
+  secop: {
+    status: "ok" | "error";
+    sourceUrl: string;
+    message: string;
+    total?: number;
+    records: {
+      entity: string;
+      subject: string;
+      value?: string;
+      signedAt?: string;
+      status?: string;
+    }[];
+  };
+  catalog: {
+    status: "ok" | "error";
+    sourceUrl: string;
+    message: string;
+    datasets: {
+      id: string;
+      name: string;
+      publisher: string;
+      url: string;
+    }[];
+  };
+};
 export type FileAnalysis = {
   fileName: string;
   format: "Excel XLSX" | "PDF";
@@ -36,6 +72,7 @@ export type FileAnalysis = {
   preview?: { headers: string[]; rows: string[][] };
   pdfPreview?: string;
   tables?: string[][][];
+  officialComparison?: OfficialComparison;
   mode: "local" | "ia";
   notice?: string;
 };
