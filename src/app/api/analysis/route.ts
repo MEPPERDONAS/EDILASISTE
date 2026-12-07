@@ -13,6 +13,7 @@ import {
 } from "@/lib/official-data";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 const MAX_REQUEST_SIZE = MAX_FILE_SIZE + 256 * 1024;

@@ -489,7 +489,20 @@ export function FileAnalysisWorkspace() {
     }
     try {
       const response = await fetch("/api/analysis", { method: "POST", body: formData });
-      const payload: unknown = await response.json();
+      const responseBody = await response.text();
+      let payload: unknown;
+      try {
+        payload = responseBody ? JSON.parse(responseBody) : null;
+      } catch {
+        throw new Error(
+          `El servidor devolvió una respuesta no válida (HTTP ${response.status}). Revise los registros de la función en Vercel.`,
+        );
+      }
+      if (payload === null) {
+        throw new Error(
+          `El servidor devolvió una respuesta vacía (HTTP ${response.status}). La función pudo superar su tiempo límite; revise los registros de Vercel.`,
+        );
+      }
       if (!response.ok) {
         const message =
           typeof payload === "object" &&
