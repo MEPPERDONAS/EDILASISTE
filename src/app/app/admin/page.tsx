@@ -133,7 +133,7 @@ export default async function AdminPage() {
                 <p className="mt-2 text-[11px] leading-relaxed text-muted">
                   {mode === "ia"
                     ? "El agente usa un modelo de lenguaje con el corpus recuperado. Cada respuesta conserva las citas del contexto."
-                    : "El agente funciona sin llamadas externas: usa el motor jurídico determinista, la búsqueda en el corpus y las plantillas. Para conectar un modelo, configure OPENAI_API_KEY o ANTHROPIC_API_KEY."}
+                    : "El agente funciona sin llamadas externas: usa el motor jurídico determinista, la búsqueda en el corpus y las plantillas. Para conectar un modelo, configure GEMINI_API_KEY, OPENAI_API_KEY o ANTHROPIC_API_KEY."}
                 </p>
               </div>
               <div className="mt-3 space-y-1.5">

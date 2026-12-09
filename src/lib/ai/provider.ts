@@ -1,8 +1,49 @@
 type LlmResult = { text: string; mode: "ia" } | { text: null; mode: "demo"; error?: string };
 
+function geminiApiKey(): string | undefined {
+  return process.env.GEMINI_API_KEY || process.env.Gemini_API_Key;
+}
+
 export function llmMode(): "ia" | "demo" {
-  if (process.env.OPENAI_API_KEY || process.env.ANTHROPIC_API_KEY) return "ia";
+  if (process.env.OPENAI_API_KEY || process.env.ANTHROPIC_API_KEY || geminiApiKey()) {
+    return "ia";
+  }
   return "demo";
+}
+
+async function callGemini(system: string, user: string): Promise<string> {
+  const apiKey = geminiApiKey();
+  if (!apiKey) throw new Error("Falta configurar GEMINI_API_KEY.");
+
+  const model = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+        },
+      }),
+      signal: AbortSignal.timeout(45_000),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Gemini ${response.status}: ${await response.text()}`);
+  }
+  const data = (await response.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+  return data.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text ?? "")
+    .join("") ?? "";
 }
 
 async function callOpenAI(system: string, user: string): Promise<string> {
@@ -68,7 +109,9 @@ export async function callLLM(system: string, user: string): Promise<LlmResult> 
   try {
     const text = process.env.ANTHROPIC_API_KEY
       ? await callAnthropic(system, user)
-      : await callOpenAI(system, user);
+      : geminiApiKey()
+        ? await callGemini(system, user)
+        : await callOpenAI(system, user);
     return { text, mode: "ia" };
   } catch (error) {
     console.error("[edilasiste] LLM error, usando modo demo:", error);

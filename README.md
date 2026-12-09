@@ -129,10 +129,13 @@ adicionales siguen disponibles sin contraseña para explorar el piloto:
 ## Variables de entorno
 
 Sin variables de entorno, la aplicación funciona en **modo demostración**. Para
-conectar un modelo, copie `.env.example` a `.env.local` y configure uno de los
-proveedores:
+conectar un modelo, configure en `.env.local` uno de los proveedores:
 
 ```bash
+# Google AI Studio / Gemini
+GEMINI_API_KEY=...
+GEMINI_MODEL=gemini-3.5-flash-lite
+
 # OpenAI o compatible
 OPENAI_API_KEY=...
 OPENAI_MODEL=gpt-4.1-mini
@@ -150,6 +153,10 @@ OPENAI_MODEL=gpt-4.1-mini
 # Ruta alternativa de la base SQLite
 # DATABASE_PATH=/ruta/a/edilasiste.db
 ```
+
+La aplicación también reconoce `Gemini_API_Key` para instalaciones que ya
+tengan esa variable configurada. Mantenga la clave únicamente en el servidor:
+no la comparta ni use un prefijo `NEXT_PUBLIC_`.
 
 El agente siempre recupera primero el contexto del corpus y solo permite citar
 las fuentes suministradas. Si el modelo falla, la aplicación vuelve al motor
@@ -171,7 +178,7 @@ src/
   app/                 Rutas y API (Next.js App Router)
   components/          UI, chat, expediente y navegación
   lib/
-    ai/provider.ts     Capa opcional OpenAI/Anthropic
+    ai/provider.ts     Capa opcional Gemini/OpenAI/Anthropic
     legal/agent.ts     Diagnóstico, plan y citas
     legal/deadline.ts  Días hábiles y festivos de Colombia
     legal/documents.ts Contenido y exportación DOCX/PDF
