@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  FileDown,
   FileSpreadsheet,
   FileText,
   Loader2,
@@ -442,6 +443,52 @@ function DistributionChart({ chart }: { chart: NonNullable<FileAnalysis["chart"]
 }
 
 function AnalysisResults({ result }: { result: FileAnalysis }) {
+  const [downloadingWord, setDownloadingWord] = React.useState(false);
+  const [wordDownloadError, setWordDownloadError] = React.useState<string | null>(null);
+
+  async function downloadWordReport() {
+    setDownloadingWord(true);
+    setWordDownloadError(null);
+    try {
+      const response = await fetch("/api/analysis/docx", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileName: result.fileName, report: result.report }),
+      });
+      if (!response.ok) {
+        const responseText = await response.text();
+        let message = "No se pudo generar el archivo de Word.";
+        try {
+          const payload: unknown = responseText ? JSON.parse(responseText) : null;
+          if (
+            isRecord(payload) &&
+            "error" in payload &&
+            typeof payload.error === "string"
+          ) {
+            message = payload.error;
+          }
+        } catch {
+          message = `No se pudo generar el archivo de Word (HTTP ${response.status}).`;
+        }
+        throw new Error(message);
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${result.fileName.replace(/\.[^.]+$/, "")}-informe.docx`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    } catch (caught) {
+      setWordDownloadError(
+        caught instanceof Error ? caught.message : "Error de conexión al generar Word.",
+      );
+    } finally {
+      setDownloadingWord(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <section className="paper-card p-5">
@@ -455,12 +502,32 @@ function AnalysisResults({ result }: { result: FileAnalysis }) {
             </div>
             <p className="mt-1 text-[10px] text-muted">{result.format}</p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => downloadReport(result)}>
-            <Download className="h-3.5 w-3.5" />
-            Descargar informe
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void downloadWordReport()}
+              disabled={downloadingWord}
+            >
+              {downloadingWord ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FileDown className="h-3.5 w-3.5" />
+              )}
+              {downloadingWord ? "Generando Word…" : "Descargar Word"}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => downloadReport(result)}>
+              <Download className="h-3.5 w-3.5" />
+              Markdown
+            </Button>
+          </div>
         </div>
         <p className="mt-4 text-sm leading-relaxed text-[#4d544e]">{result.summary}</p>
+        {wordDownloadError && (
+          <p className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[11px] text-danger" role="alert">
+            {wordDownloadError}
+          </p>
+        )}
         {result.notice && (
           <p className="mt-3 flex items-start gap-2 rounded-lg border border-gold/30 bg-gold-soft/40 px-3 py-2 text-[11px] leading-relaxed text-[#6b5a2a]">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
