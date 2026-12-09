@@ -24,6 +24,18 @@ export type AnalysisChart = {
   labels: string[];
   values: number[];
 };
+export type PoaiDashboard = {
+  year?: string;
+  isDemo: boolean;
+  activityCount: number;
+  budgetTotal: number;
+  programCount: number;
+  fundingSourceCount: number;
+  budgetByProgram: { label: string; value: number; count: number }[];
+  budgetBySource: { label: string; value: number }[];
+  activitiesByStatus: { label: string; value: number }[];
+  activitiesByPeriod: { label: string; value: number }[];
+};
 export type OfficialComparison = {
   municipality: string;
   department: string;
@@ -69,6 +81,7 @@ export type FileAnalysis = {
   metrics: AnalysisMetric[];
   columns?: AnalysisColumn[];
   chart?: AnalysisChart;
+  poaiDashboard?: PoaiDashboard;
   preview?: { headers: string[]; rows: string[][] };
   pdfPreview?: string;
   tables?: string[][][];
@@ -128,6 +141,111 @@ function cellKind(value: CellValue | null | undefined): "número" | "fecha" | "t
   return "texto";
 }
 
+function normalizedHeader(value: CellValue | null | undefined) {
+  return cellText(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function findPoaiHeaderRow(sheetData: SheetData) {
+  return sheetData.findIndex((row) => {
+    const headers = row.map(normalizedHeader);
+    return (
+      headers.some((header) => header.includes("programa")) &&
+      headers.some((header) => header.includes("presupuesto")) &&
+      headers.some((header) => header.includes("fuente")) &&
+      headers.some((header) => header.includes("estado")) &&
+      headers.some((header) => header.includes("periodo"))
+    );
+  });
+}
+
+function parseSpreadsheetNumber(value: string) {
+  const cleaned = value.trim().replace(/[^\d,.-]/g, "");
+  if (!cleaned) return 0;
+  if (/^-?\d{1,3}(?:[.,]\d{3})+$/.test(cleaned)) {
+    return Number(cleaned.replace(/[.,]/g, ""));
+  }
+  if (cleaned.includes(",") && cleaned.includes(".")) {
+    const decimalSeparator = cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".") ? "," : ".";
+    const thousandsSeparator = decimalSeparator === "," ? "." : ",";
+    return Number(
+      cleaned.replaceAll(thousandsSeparator, "").replace(decimalSeparator, "."),
+    );
+  }
+  return Number(cleaned.replace(",", "."));
+}
+
+function buildPoaiDashboard(
+  headers: string[],
+  rows: string[][],
+  leadingRows: string,
+): PoaiDashboard | undefined {
+  const normalizedHeaders = headers.map(normalizedHeader);
+  const programIndex = normalizedHeaders.findIndex((header) => header.includes("programa"));
+  const budgetIndex = normalizedHeaders.findIndex((header) => header.includes("presupuesto"));
+  const sourceIndex = normalizedHeaders.findIndex((header) => header.includes("fuente"));
+  const statusIndex = normalizedHeaders.findIndex((header) => header.includes("estado"));
+  const periodIndex = normalizedHeaders.findIndex((header) => header.includes("periodo"));
+  if ([programIndex, budgetIndex, sourceIndex, statusIndex, periodIndex].some((index) => index < 0)) {
+    return undefined;
+  }
+
+  const sumGroups = (index: number) => {
+    const groups = new Map<string, number>();
+    for (const row of rows) {
+      const label = row[index]?.trim() || "Sin clasificar";
+      groups.set(label, (groups.get(label) ?? 0) + parseSpreadsheetNumber(row[budgetIndex]));
+    }
+    return [...groups.entries()]
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value);
+  };
+  const countGroups = (index: number) => {
+    const groups = new Map<string, number>();
+    for (const row of rows) {
+      const label = row[index]?.trim() || "Sin clasificar";
+      groups.set(label, (groups.get(label) ?? 0) + 1);
+    }
+    return [...groups.entries()]
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value);
+  };
+  const programGroups = new Map<string, { value: number; count: number }>();
+  for (const row of rows) {
+    const label = row[programIndex]?.trim() || "Sin clasificar";
+    const group = programGroups.get(label) ?? { value: 0, count: 0 };
+    group.value += parseSpreadsheetNumber(row[budgetIndex]);
+    group.count += 1;
+    programGroups.set(label, group);
+  }
+  const budgetByProgram = [...programGroups.entries()]
+    .map(([label, group]) => ({ label, ...group }))
+    .sort((a, b) => b.value - a.value);
+  const budgetTotal = rows.reduce(
+    (total, row) => total + parseSpreadsheetNumber(row[budgetIndex]),
+    0,
+  );
+  const year = leadingRows.match(/\b(?:vigencia|a[nñ]o)\D{0,24}(20\d{2})\b/i)?.[1];
+
+  return {
+    ...(year ? { year } : {}),
+    isDemo: /demostrativ|datos ficticios|ilustrativ/i.test(leadingRows),
+    activityCount: rows.length,
+    budgetTotal,
+    programCount: programGroups.size,
+    fundingSourceCount: new Set(
+      rows.map((row) => row[sourceIndex]?.trim()).filter(Boolean),
+    ).size,
+    budgetByProgram,
+    budgetBySource: sumGroups(sourceIndex),
+    activitiesByStatus: countGroups(statusIndex),
+    activitiesByPeriod: countGroups(periodIndex),
+  };
+}
+
 function chartForColumns(
   columns: AnalysisColumn[],
   rows: string[][],
@@ -179,13 +297,16 @@ export async function analyzeSpreadsheet(
   if (sheetData.length === 0 || !sheetData[0]?.some((value) => cellText(value))) {
     throw new FileAnalysisError("El Excel no contiene hojas con datos.");
   }
-  if (sheetData.length - 1 > MAX_EXCEL_ROWS) {
+  const poaiHeaderIndex = findPoaiHeaderRow(sheetData);
+  const headerRowIndex = poaiHeaderIndex >= 0 ? poaiHeaderIndex : 0;
+  const dataRows = sheetData.slice(headerRowIndex + 1);
+  if (dataRows.length > MAX_EXCEL_ROWS) {
     throw new FileAnalysisError(
       `La hoja supera el límite de ${numberLabel(MAX_EXCEL_ROWS)} filas de datos.`,
       413,
     );
   }
-  const columnCount = Math.max(...sheetData.map((row) => row.length));
+  const columnCount = Math.max(...sheetData.slice(headerRowIndex).map((row) => row.length));
   if (columnCount > MAX_EXCEL_COLUMNS) {
     throw new FileAnalysisError(
       `La hoja supera el límite de ${MAX_EXCEL_COLUMNS} columnas.`,
@@ -194,15 +315,20 @@ export async function analyzeSpreadsheet(
   }
 
   const headers = Array.from({ length: columnCount }, (_, index) => {
-    const value = cellText(sheetData[0][index]);
+    const value = cellText(sheetData[headerRowIndex][index]);
     return value || `Columna ${index + 1}`;
   });
+  const leadingRows = sheetData
+    .slice(0, headerRowIndex)
+    .flatMap((row) => row.map(cellText))
+    .filter(Boolean)
+    .join(" ");
   const rows: string[][] = [];
   const valueKinds = Array.from({ length: columnCount }, () => new Map<string, number>());
   const numericValues = Array.from({ length: columnCount }, () => [] as number[]);
   let emptyCells = 0;
 
-  for (const row of sheetData.slice(1)) {
+  for (const row of dataRows) {
     if (!row.some((value) => cellText(value))) continue;
     const values = Array.from({ length: columnCount }, (_, index) => {
       const value = row[index];
@@ -256,25 +382,51 @@ export async function analyzeSpreadsheet(
 
   const numericColumns = columns.filter((column) => column.type === "número");
   const missingPercent = Math.round((emptyCells / (rows.length * columnCount)) * 100);
-  const summary = `La primera hoja contiene ${numberLabel(rows.length)} registros y ${columnCount} columnas. ${numericColumns.length} columnas son numéricas; el ${missingPercent}% de las celdas de datos está vacío.`;
-  const insights = [
-    `Se analizaron ${numberLabel(rows.length)} filas con datos y ${columnCount} campos.`,
-    `${numericColumns.length} de ${columnCount} columnas contienen principalmente valores numéricos.`,
-    missingPercent > 0
-      ? `${missingPercent}% de las celdas de datos no tienen valor. Revise si esos vacíos son esperados.`
-      : "No se encontraron celdas vacías en las filas analizadas.",
-    ...numericColumns.slice(0, 4).map(
-      (column) =>
-        `${column.name}: promedio ${numberLabel(column.average ?? 0)}, mínimo ${numberLabel(column.min ?? 0)} y máximo ${numberLabel(column.max ?? 0)}.`,
-    ),
-  ];
-  const metrics = [
-    { label: "Registros", value: numberLabel(rows.length) },
-    { label: "Columnas", value: numberLabel(columnCount) },
-    { label: "Columnas numéricas", value: numberLabel(numericColumns.length) },
-    { label: "Celdas vacías", value: `${missingPercent}%` },
-  ];
-  const chart = chartForColumns(columns, rows);
+  const poaiDashboard = buildPoaiDashboard(headers, rows, leadingRows);
+  const topProgram = poaiDashboard?.budgetByProgram[0];
+  const topFundingSource = poaiDashboard?.budgetBySource[0];
+  const summary = poaiDashboard
+    ? `POAI${poaiDashboard.year ? ` de la vigencia ${poaiDashboard.year}` : ""} con ${numberLabel(poaiDashboard.activityCount)} actividades en ${numberLabel(poaiDashboard.programCount)} programas y una inversión total ${poaiDashboard.isDemo ? "ilustrativa " : ""}de $${numberLabel(poaiDashboard.budgetTotal)} COP.`
+    : `La primera hoja contiene ${numberLabel(rows.length)} registros y ${columnCount} columnas. ${numericColumns.length} columnas son numéricas; el ${missingPercent}% de las celdas de datos está vacío.`;
+  const insights = poaiDashboard
+    ? [
+        `${numberLabel(poaiDashboard.activityCount)} actividades distribuidas en ${numberLabel(poaiDashboard.programCount)} programas.`,
+        topProgram
+          ? `El programa con mayor inversión es “${topProgram.label}”, con $${numberLabel(topProgram.value)} COP en ${numberLabel(topProgram.count)} actividades.`
+          : "No se encontraron programas con presupuesto asignado.",
+        topFundingSource
+          ? `La principal fuente de financiación es “${topFundingSource.label}”, con $${numberLabel(topFundingSource.value)} COP.`
+          : "No se identificaron fuentes de financiación.",
+        `${numberLabel(poaiDashboard.fundingSourceCount)} fuentes de financiación y ${numberLabel(poaiDashboard.activitiesByStatus.length)} estados registrados.`,
+        ...(poaiDashboard.isDemo
+          ? ["El archivo indica que sus datos son ficticios y se usan únicamente para demostración."]
+          : []),
+      ]
+    : [
+        `Se analizaron ${numberLabel(rows.length)} filas con datos y ${columnCount} campos.`,
+        `${numericColumns.length} de ${columnCount} columnas contienen principalmente valores numéricos.`,
+        missingPercent > 0
+          ? `${missingPercent}% de las celdas de datos no tienen valor. Revise si esos vacíos son esperados.`
+          : "No se encontraron celdas vacías en las filas analizadas.",
+        ...numericColumns.slice(0, 4).map(
+          (column) =>
+            `${column.name}: promedio ${numberLabel(column.average ?? 0)}, mínimo ${numberLabel(column.min ?? 0)} y máximo ${numberLabel(column.max ?? 0)}.`,
+        ),
+      ];
+  const metrics = poaiDashboard
+    ? [
+        { label: "Actividades", value: numberLabel(poaiDashboard.activityCount) },
+        { label: "Inversión total · COP", value: `$${numberLabel(poaiDashboard.budgetTotal)}` },
+        { label: "Programas", value: numberLabel(poaiDashboard.programCount) },
+        { label: "Fuentes de financiación", value: numberLabel(poaiDashboard.fundingSourceCount) },
+      ]
+    : [
+        { label: "Registros", value: numberLabel(rows.length) },
+        { label: "Columnas", value: numberLabel(columnCount) },
+        { label: "Columnas numéricas", value: numberLabel(numericColumns.length) },
+        { label: "Celdas vacías", value: `${missingPercent}%` },
+      ];
+  const chart = poaiDashboard ? undefined : chartForColumns(columns, rows);
   const result: FileAnalysis = {
     fileName,
     format: "Excel XLSX",
@@ -284,6 +436,7 @@ export async function analyzeSpreadsheet(
     metrics,
     columns,
     chart,
+    ...(poaiDashboard ? { poaiDashboard } : {}),
     preview: { headers, rows: rows.slice(0, 8) },
     mode: "local",
   };

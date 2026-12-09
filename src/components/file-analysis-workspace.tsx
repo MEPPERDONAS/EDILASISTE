@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { FileAnalysis } from "@/lib/file-analysis";
+import type { FileAnalysis, PoaiDashboard } from "@/lib/file-analysis";
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 const numberFormat = new Intl.NumberFormat("es-CO", { maximumFractionDigits: 2 });
@@ -87,6 +87,46 @@ function isOfficialComparison(
   );
 }
 
+function isPoaiDashboard(value: unknown): value is PoaiDashboard {
+  if (!isRecord(value)) return false;
+  const isGroup = (group: unknown) =>
+    isRecord(group) &&
+    typeof group.label === "string" &&
+    typeof group.value === "number" &&
+    Number.isFinite(group.value) &&
+    group.value >= 0;
+  const isProgram = (group: unknown) =>
+    isGroup(group) &&
+    isRecord(group) &&
+    typeof group.count === "number" &&
+    Number.isFinite(group.count) &&
+    group.count >= 0;
+  return (
+    (value.year === undefined || typeof value.year === "string") &&
+    typeof value.isDemo === "boolean" &&
+    typeof value.activityCount === "number" &&
+    Number.isFinite(value.activityCount) &&
+    value.activityCount >= 0 &&
+    typeof value.budgetTotal === "number" &&
+    Number.isFinite(value.budgetTotal) &&
+    value.budgetTotal >= 0 &&
+    typeof value.programCount === "number" &&
+    Number.isFinite(value.programCount) &&
+    value.programCount >= 0 &&
+    typeof value.fundingSourceCount === "number" &&
+    Number.isFinite(value.fundingSourceCount) &&
+    value.fundingSourceCount >= 0 &&
+    Array.isArray(value.budgetByProgram) &&
+    value.budgetByProgram.every(isProgram) &&
+    Array.isArray(value.budgetBySource) &&
+    value.budgetBySource.every(isGroup) &&
+    Array.isArray(value.activitiesByStatus) &&
+    value.activitiesByStatus.every(isGroup) &&
+    Array.isArray(value.activitiesByPeriod) &&
+    value.activitiesByPeriod.every(isGroup)
+  );
+}
+
 function isFileAnalysis(value: unknown): value is FileAnalysis {
   if (typeof value !== "object" || value === null) return false;
   const analysis = value as Record<string, unknown>;
@@ -108,8 +148,241 @@ function isFileAnalysis(value: unknown): value is FileAnalysis {
         typeof metric.value === "string",
     ) &&
     (analysis.mode === "local" || analysis.mode === "ia") &&
+    (analysis.poaiDashboard === undefined || isPoaiDashboard(analysis.poaiDashboard)) &&
     (analysis.officialComparison === undefined ||
       isOfficialComparison(analysis.officialComparison))
+  );
+}
+
+const chartColors = ["#0f5132", "#b8912a", "#588a6d", "#8d7744", "#9ab5a3", "#d4c38e"];
+
+function compactCOP(value: number) {
+  return value >= 1_000_000
+    ? `$${numberFormat.format(value / 1_000_000)} M`
+    : `$${numberFormat.format(value)}`;
+}
+
+function DonutChart({
+  title,
+  values,
+  centerValue,
+  centerLabel,
+  formatValue,
+}: {
+  title: string;
+  values: { label: string; value: number }[];
+  centerValue: string;
+  centerLabel: string;
+  formatValue: (value: number) => string;
+}) {
+  const total = values.reduce((sum, item) => sum + item.value, 0);
+  const circumference = 2 * Math.PI * 42;
+  const segments = values.map((item, index) => ({
+    item,
+    index,
+    length: total > 0 ? (item.value / total) * circumference : 0,
+    offset:
+      total > 0
+        ? (values
+            .slice(0, index)
+            .reduce((sum, previous) => sum + previous.value, 0) /
+            total) *
+          circumference
+        : 0,
+  }));
+
+  return (
+    <section className="paper-card p-5">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      <div className="mt-4 grid items-center gap-4 sm:grid-cols-[140px_1fr]">
+        <div className="relative mx-auto h-36 w-36">
+          <svg
+            className="h-full w-full"
+            viewBox="0 0 120 120"
+            role="img"
+            aria-label={`${title}: ${values.map(({ label, value }) => `${label}, ${formatValue(value)}`).join("; ")}`}
+          >
+            <g transform="rotate(-90 60 60)">
+              <circle
+                cx="60"
+                cy="60"
+                r="42"
+                fill="none"
+                stroke="#f0eee7"
+                strokeWidth="15"
+              />
+              {segments.map(({ item, index, length, offset }) => {
+                return length > 0 ? (
+                  <circle
+                    key={`${item.label}-${index}`}
+                    cx="60"
+                    cy="60"
+                    r="42"
+                    fill="none"
+                    stroke={chartColors[index % chartColors.length]}
+                    strokeWidth="15"
+                    strokeDasharray={`${length} ${circumference - length}`}
+                    strokeDashoffset={-offset}
+                  />
+                ) : null;
+              })}
+            </g>
+            <text x="60" y="58" textAnchor="middle" className="fill-ink text-[14px] font-semibold">
+              {centerValue}
+            </text>
+            <text x="60" y="73" textAnchor="middle" className="fill-muted text-[7px]">
+              {centerLabel}
+            </text>
+          </svg>
+        </div>
+        <ul className="space-y-2.5">
+          {values.map((item, index) => (
+            <li className="flex items-start gap-2 text-[11px]" key={`${item.label}-${index}`}>
+              <span
+                aria-hidden="true"
+                className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm"
+                style={{ backgroundColor: chartColors[index % chartColors.length] }}
+              />
+              <span className="min-w-0 flex-1 text-muted">{item.label}</span>
+              <span className="whitespace-nowrap font-medium text-ink">
+                {formatValue(item.value)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function PoaiDashboardView({ dashboard }: { dashboard: PoaiDashboard }) {
+  const maxProgramBudget = Math.max(...dashboard.budgetByProgram.map((item) => item.value), 1);
+  const maxPeriodCount = Math.max(...dashboard.activitiesByPeriod.map((item) => item.value), 1);
+
+  return (
+    <section className="space-y-4">
+      <div className="overflow-hidden rounded-2xl bg-[linear-gradient(125deg,#0f5132,#0a3a2b)] p-5 text-white shadow-sm sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/65">
+              Resumen visual de inversión
+            </p>
+            <h2 className="mt-2 font-display text-2xl font-semibold">
+              Panorama del POAI{dashboard.year ? ` · ${dashboard.year}` : ""}
+            </h2>
+            <p className="mt-1 text-xs text-white/75">
+              Actividades, presupuesto y distribución del plan anual.
+            </p>
+          </div>
+          <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-medium">
+            {dashboard.isDemo ? "Datos ficticios · demostración" : "Vista preliminar"}
+          </span>
+        </div>
+        <div className="mt-6 flex flex-wrap items-end justify-between gap-4 border-t border-white/15 pt-4">
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-white/65">
+              Presupuesto total
+            </p>
+            <p className="mt-1 font-display text-3xl font-semibold">
+              {compactCOP(dashboard.budgetTotal)}
+            </p>
+            <p className="mt-1 text-[10px] text-white/70">
+              COP {numberFormat.format(dashboard.budgetTotal)}
+            </p>
+          </div>
+          <p className="text-xs text-white/75">
+            {numberFormat.format(dashboard.activityCount)} actividades ·{" "}
+            {numberFormat.format(dashboard.programCount)} programas
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-[1.25fr_0.75fr]">
+        <section className="paper-card p-5">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-forest" />
+            <h3 className="text-sm font-semibold">Presupuesto por programa</h3>
+          </div>
+          <div className="mt-5 space-y-4">
+            {dashboard.budgetByProgram.map((program, index) => (
+              <div key={`${program.label}-${index}`}>
+                <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px]">
+                  <span className="min-w-0 truncate font-medium text-ink" title={program.label}>
+                    {program.label}
+                  </span>
+                  <span className="shrink-0 text-muted">{compactCOP(program.value)}</span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-[#f0eee7]">
+                  <div
+                    className="h-full rounded-full bg-forest transition-[width]"
+                    style={{
+                      width: `${(program.value / maxProgramBudget) * 100}%`,
+                      backgroundColor: chartColors[index % chartColors.length],
+                    }}
+                  />
+                </div>
+                <p className="mt-1 text-right text-[9px] text-muted">
+                  {numberFormat.format(program.count)}{" "}
+                  {program.count === 1 ? "actividad" : "actividades"}
+                  {dashboard.budgetTotal > 0
+                    ? ` · ${numberFormat.format((program.value / dashboard.budgetTotal) * 100)}% del total`
+                    : ""}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <DonutChart
+          title="Fuentes de financiación"
+          values={dashboard.budgetBySource}
+          centerValue={compactCOP(dashboard.budgetTotal)}
+          centerLabel="COP en total"
+          formatValue={compactCOP}
+        />
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <DonutChart
+          title="Actividades por estado"
+          values={dashboard.activitiesByStatus}
+          centerValue={numberFormat.format(dashboard.activityCount)}
+          centerLabel="actividades"
+          formatValue={(value) => numberFormat.format(value)}
+        />
+        <section className="paper-card p-5">
+          <h3 className="text-sm font-semibold">Actividades por periodo previsto</h3>
+          <div className="mt-5 space-y-4">
+            {dashboard.activitiesByPeriod.map((period, index) => (
+              <div key={`${period.label}-${index}`}>
+                <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px]">
+                  <span className="truncate text-muted" title={period.label}>{period.label}</span>
+                  <span className="font-medium text-ink">
+                    {numberFormat.format(period.value)}
+                  </span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-[#f0eee7]">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${(period.value / maxPeriodCount) * 100}%`,
+                      backgroundColor: chartColors[index % chartColors.length],
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 border-t border-line pt-3 text-[10px] leading-relaxed text-muted">
+            El conteo agrupa las actividades según el periodo registrado en el archivo.
+          </p>
+        </section>
+      </div>
+      <p className="px-1 text-[10px] leading-relaxed text-muted">
+        Visualización automática para demostración; confirme los valores y las
+        clasificaciones en el Excel original antes de utilizarlos.
+      </p>
+    </section>
   );
 }
 
@@ -204,6 +477,8 @@ function AnalysisResults({ result }: { result: FileAnalysis }) {
           </div>
         ))}
       </section>
+
+      {result.poaiDashboard && <PoaiDashboardView dashboard={result.poaiDashboard} />}
 
       <section className="paper-card p-5">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
