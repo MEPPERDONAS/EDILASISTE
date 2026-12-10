@@ -218,6 +218,19 @@ resumen y hallazgos:
   coincidan con DIVIPOLA. Los resultados son referencias públicas; verifique
   filtros, cifras, estado y vigencia en las páginas oficiales antes de usarlos.
 
+### Bitácora de gestión
+
+En **Bitácora** puede registrar actividades adicionales a sus expedientes:
+visitas territoriales, reuniones, gestiones comunitarias y seguimientos.
+Cada registro incluye fecha, categoría, entidad, ubicación, estado, prioridad
+y notas; el estado puede actualizarse desde el historial. Puede adjuntar hasta
+tres fotografías por gestión (800 KB cada una), filtrar y buscar el historial,
+revisar el resumen de estados y exportar los resultados visibles a CSV. Los
+registros y las fotos añadidos se guardan en el
+navegador que está usando, separados por perfil; no se envían al servidor. Los
+registros precargados son ficticios y sus imágenes están identificadas como
+muestras ilustrativas.
+
 El archivo y el resultado no se guardan en expedientes. Revise las estadísticas
 y los hallazgos contra el archivo original; un resumen automatizado puede
 omitir contexto o interpretar mal una estructura.

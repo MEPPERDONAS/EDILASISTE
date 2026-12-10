@@ -43,6 +43,11 @@ las limitaciones del piloto.
   hallazgos, estadísticas y un informe Markdown descargable. Para XLSX presenta
   perfiles por columna y gráficos; para PDF extrae texto e intenta detectar
   tablas.
+- **Bitácora de gestión:** registro de visitas, reuniones y acciones
+  adicionales con estado actualizable, prioridad, entidad, ubicación y
+  fotografías. Incluye filtros, resumen visual y exportación CSV. Los registros nuevos y sus
+  fotos se guardan localmente por perfil en el navegador; los datos iniciales
+  son ficticios y están marcados como demostración.
 - **Cruce opcional con datos oficiales:** consulta DANE (DIVIPOLA), contratos
   SECOP II y conjuntos relacionados del catálogo datos.gov.co según municipio,
   departamento y tema. El documento no se envía a esas fuentes.

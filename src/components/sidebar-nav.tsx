@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   FileText,
   ChartNoAxesColumn,
+  ClipboardList,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +20,7 @@ const items = [
   { href: "/app/expedientes", label: "Expedientes", icon: FolderOpen },
   { href: "/app/biblioteca", label: "Biblioteca normativa", icon: Library },
   { href: "/app/analisis", label: "Análisis de archivos", icon: ChartNoAxesColumn },
+  { href: "/app/bitacora", label: "Bitácora", icon: ClipboardList },
   { href: "/app/plantillas", label: "Plantillas", icon: FileText },
   { href: "/app/admin", label: "Administración", icon: ShieldCheck },
 ];
@@ -33,11 +35,11 @@ export function SidebarNav({ variant = "desktop" }: { variant?: "desktop" | "mob
 
   if (variant === "mobile") {
     const mobileItems = items.filter((item) =>
-      ["/app", "/app/nuevo", "/app/expedientes", "/app/biblioteca", "/app/analisis"].includes(item.href),
+      ["/app", "/app/nuevo", "/app/expedientes", "/app/biblioteca", "/app/analisis", "/app/bitacora"].includes(item.href),
     );
     return (
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur lg:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div className="mx-auto grid max-w-2xl grid-cols-6">
           {mobileItems.map((item) => {
             const active = isActive(pathname, item.href, item.exact);
             const Icon = item.icon;
@@ -46,7 +48,7 @@ export function SidebarNav({ variant = "desktop" }: { variant?: "desktop" | "mob
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium transition-colors",
+                  "flex flex-col items-center gap-1 py-2.5 text-[9px] font-medium transition-colors sm:text-[10px]",
                   active ? "text-forest" : "text-muted hover:text-ink",
                 )}
               >
