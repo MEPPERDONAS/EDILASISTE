@@ -46,8 +46,9 @@ las limitaciones del piloto.
 - **Bitácora de gestión:** registro de visitas, reuniones y acciones
   adicionales con estado actualizable, prioridad, entidad, ubicación y
   fotografías. Incluye filtros, resumen visual y exportación CSV. Los registros nuevos y sus
-  fotos se guardan localmente por perfil en el navegador; los datos iniciales
-  son ficticios y están marcados como demostración.
+  fotos se guardan localmente por perfil en el navegador; las fotos de ejemplo
+  se sirven desde el servidor solo para usuarios autenticados. Los datos
+  iniciales son ficticios y están marcados como demostración.
 - **Cruce opcional con datos oficiales:** consulta DANE (DIVIPOLA), contratos
   SECOP II y conjuntos relacionados del catálogo datos.gov.co según municipio,
   departamento y tema. El documento no se envía a esas fuentes.

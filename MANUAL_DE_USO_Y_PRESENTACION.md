@@ -226,10 +226,10 @@ Cada registro incluye fecha, categoría, entidad, ubicación, estado, prioridad
 y notas; el estado puede actualizarse desde el historial. Puede adjuntar hasta
 tres fotografías por gestión (800 KB cada una), filtrar y buscar el historial,
 revisar el resumen de estados y exportar los resultados visibles a CSV. Los
-registros y las fotos añadidos se guardan en el
-navegador que está usando, separados por perfil; no se envían al servidor. Los
-registros precargados son ficticios y sus imágenes están identificadas como
-muestras ilustrativas.
+registros y las fotos que agregue se guardan en el navegador que está usando,
+separados por perfil; no se envían al servidor. Los registros precargados son
+ficticios. La galería muestra las siete fotos de ejemplo de
+`docs/Examples/fotos`, servidas solo a usuarios autenticados.
 
 El archivo y el resultado no se guardan en expedientes. Revise las estadísticas
 y los hallazgos contra el archivo original; un resumen automatizado puede

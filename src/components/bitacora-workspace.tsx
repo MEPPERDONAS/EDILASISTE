@@ -32,10 +32,14 @@ function isStatus(value: string): value is Status {
 type Photo = {
   id: string;
   name: string;
-  dataUrl: string;
-  illustration?: boolean;
+  src: string;
+  example?: boolean;
   size?: number;
 };
+
+type StoredPhoto =
+  | Photo
+  | (Omit<Photo, "src"> & { dataUrl: string; illustration?: boolean });
 
 type LogEntry = {
   id: string;
@@ -51,17 +55,18 @@ type LogEntry = {
   demo?: boolean;
 };
 
+type StoredLogEntry = Omit<LogEntry, "photos"> & { photos: StoredPhoto[] };
+
 const MAX_PHOTOS = 3;
 const MAX_PHOTO_BYTES = 800 * 1024;
 const MAX_TOTAL_PHOTO_BYTES = 2 * 1024 * 1024;
 
-function demoPhoto(name: string, sky: string, ground: string, accent: string): Photo {
-  const illustration = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640"><defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset="1" stop-color="#f4e8ce"/></linearGradient></defs><rect width="960" height="640" fill="url(#s)"/><circle cx="742" cy="146" r="55" fill="#f3c86c" opacity=".92"/><path d="M0 400 205 232l185 171 170-139 245 197v179H0Z" fill="${accent}" opacity=".72"/><path d="M0 474 226 342l205 129 205-123 324 158v134H0Z" fill="${ground}"/><path d="M0 548h960v92H0z" fill="#e2c99e"/><path d="M245 548h15v-97h55v97m334 0h18V427h64v121" fill="#fffdf5" opacity=".76"/><path d="M0 576h960" stroke="#fff" stroke-width="5" stroke-dasharray="34 22" opacity=".6"/></svg>`;
+function examplePhoto(filename: string): Photo {
   return {
-    id: `muestra-${name}`,
-    name: `muestra-${name}.svg`,
-    dataUrl: `data:image/svg+xml,${encodeURIComponent(illustration)}`,
-    illustration: true,
+    id: `example-${filename}`,
+    name: filename,
+    src: `/api/bitacora/fotos/${encodeURIComponent(filename)}`,
+    example: true,
   };
 }
 
@@ -78,8 +83,8 @@ const DEMO_ENTRIES: LogEntry[] = [
     status: "En seguimiento",
     priority: "Alta",
     photos: [
-      demoPhoto("recorrido-01", "#b6d2cf", "#4d7563", "#7d9986"),
-      demoPhoto("recorrido-02", "#d9c7a6", "#627768", "#a28c68"),
+      examplePhoto("obras.jpeg"),
+      examplePhoto("obras1.jpeg"),
     ],
     demo: true,
   },
@@ -94,7 +99,10 @@ const DEMO_ENTRIES: LogEntry[] = [
       "Reunión con representantes vecinales y operador para revisar horarios de recolección y puntos críticos reportados.",
     status: "Completada",
     priority: "Media",
-    photos: [demoPhoto("mesa-residuos", "#c5d6d2", "#71816b", "#97a795")],
+    photos: [
+      examplePhoto("WhatsApp Image 2026-12-10 at 13.47.53.jpeg"),
+      examplePhoto("WhatsApp Image 2026-12-10 at 13.47.53 (2).jpeg"),
+    ],
     demo: true,
   },
   {
@@ -122,7 +130,7 @@ const DEMO_ENTRIES: LogEntry[] = [
       "Espacio de articulación para presentar necesidades priorizadas por la comunidad y conocer la ruta de evaluación.",
     status: "Completada",
     priority: "Media",
-    photos: [demoPhoto("socializacion", "#ced8cd", "#78836c", "#b69e73")],
+    photos: [examplePhoto("WhatsApp Image 2026-12-10 at 13.47.53 (3).jpeg")],
     demo: true,
   },
   {
@@ -136,7 +144,10 @@ const DEMO_ENTRIES: LogEntry[] = [
       "Inspección visual del canal y registro de afectaciones informadas por residentes para solicitar valoración preventiva.",
     status: "En seguimiento",
     priority: "Alta",
-    photos: [demoPhoto("zona-riesgo", "#bbd0d5", "#5a776c", "#879887")],
+    photos: [
+      examplePhoto("WhatsApp Image 2026-12-10 at 13.47.53 (4).jpeg"),
+      examplePhoto("WhatsApp Image 2026-12-10 at 13.51.34.jpeg"),
+    ],
     demo: true,
   },
   {
@@ -195,7 +206,30 @@ function formatDate(value: string) {
   }).format(new Date(`${value}T00:00:00Z`));
 }
 
-function isLogEntry(value: unknown): value is LogEntry {
+function isStoredPhoto(value: unknown): value is StoredPhoto {
+  if (!value || typeof value !== "object") return false;
+  const photo = value as Record<string, unknown>;
+  const validSource =
+    (typeof photo.src === "string" &&
+      (photo.src.startsWith("data:image/") ||
+        photo.src.startsWith("/api/bitacora/fotos/"))) ||
+    (typeof photo.src === "undefined" &&
+      typeof photo.dataUrl === "string" &&
+      photo.dataUrl.startsWith("data:image/"));
+  return (
+    typeof photo.id === "string" &&
+    typeof photo.name === "string" &&
+    validSource &&
+    (photo.size === undefined ||
+      (typeof photo.size === "number" &&
+        Number.isFinite(photo.size) &&
+        photo.size >= 0)) &&
+    (photo.example === undefined || typeof photo.example === "boolean") &&
+    (photo.illustration === undefined || typeof photo.illustration === "boolean")
+  );
+}
+
+function isLogEntry(value: unknown): value is StoredLogEntry {
   if (!value || typeof value !== "object") return false;
   const entry = value as Record<string, unknown>;
   return (
@@ -213,15 +247,18 @@ function isLogEntry(value: unknown): value is LogEntry {
       entry.priority === "Media" ||
       entry.priority === "Baja") &&
     Array.isArray(entry.photos) &&
-    entry.photos.every(
-      (photo) =>
-        photo &&
-        typeof photo.id === "string" &&
-        typeof photo.name === "string" &&
-        typeof photo.dataUrl === "string" &&
-        photo.dataUrl.startsWith("data:image/"),
-    )
+    entry.photos.every(isStoredPhoto)
   );
+}
+
+function normalizePhoto(photo: StoredPhoto): Photo {
+  if ("src" in photo) return photo;
+  const { dataUrl, illustration, ...rest } = photo;
+  return { ...rest, src: dataUrl, ...(illustration ? { example: true } : {}) };
+}
+
+function normalizeEntry(entry: StoredLogEntry): LogEntry {
+  return { ...entry, photos: entry.photos.map(normalizePhoto) };
 }
 
 function downloadCsv(entries: LogEntry[]) {
@@ -265,12 +302,12 @@ function PhotoTile({
       onClick={onClick}
       aria-label={`Ver fotografía ${photo.name}`}
       className={`group relative overflow-hidden rounded-xl bg-forest-soft text-left ${className}`}
-      style={{ backgroundImage: `url("${photo.dataUrl}")`, backgroundSize: "cover", backgroundPosition: "center" }}
+      style={{ backgroundImage: `url("${photo.src}")`, backgroundSize: "cover", backgroundPosition: "center" }}
     >
       <span className="absolute inset-0 bg-forest-dark/0 transition-colors group-hover:bg-forest-dark/25" />
-      {photo.illustration && (
+      {photo.example && (
         <span className="absolute bottom-1 left-1 rounded bg-forest-dark/70 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wide text-white">
-          Muestra
+          Foto ejemplo
         </span>
       )}
     </button>
@@ -300,10 +337,14 @@ export function BitacoraWorkspace({ ownerId }: { ownerId: string }) {
           setStorageError("Los registros locales tienen un formato inválido; se muestran los datos de demostración.");
           return;
         }
-        const savedById = new Map(parsed.map((entry) => [entry.id, entry]));
+        const normalized = parsed.map(normalizeEntry);
+        const savedById = new Map(normalized.map((entry) => [entry.id, entry]));
         setEntries([
-          ...parsed.filter((entry) => !entry.demo),
-          ...DEMO_ENTRIES.map((entry) => savedById.get(entry.id) ?? entry),
+          ...normalized.filter((entry) => !entry.demo),
+          ...DEMO_ENTRIES.map((entry) => {
+            const savedEntry = savedById.get(entry.id);
+            return savedEntry ? { ...entry, status: savedEntry.status } : entry;
+          }),
         ]);
       } catch {
         setStorageError("No se pudieron leer los registros guardados en este navegador.");
@@ -372,7 +413,7 @@ export function BitacoraWorkspace({ ownerId }: { ownerId: string }) {
                 resolve({
                   id: crypto.randomUUID(),
                   name: file.name,
-                  dataUrl: reader.result,
+                  src: reader.result,
                   size: file.size,
                 });
               };
@@ -653,7 +694,7 @@ export function BitacoraWorkspace({ ownerId }: { ownerId: string }) {
             </div>
             {entries.some((entry) => entry.photos.length) ? (
               <div className="mt-4 grid grid-cols-3 gap-2">
-                {entries.flatMap((entry) => entry.photos.map((photo) => ({ photo, title: entry.title }))).slice(0, 6).map(({ photo, title }) => (
+                {entries.flatMap((entry) => entry.photos.map((photo) => ({ photo, title: entry.title }))).map(({ photo, title }) => (
                   <div key={photo.id} className="min-w-0">
                     <PhotoTile photo={photo} onClick={() => setSelectedPhoto(photo)} className="aspect-[1.35] w-full" />
                     <p className="mt-1 truncate text-[9px] text-muted" title={title}>{title}</p>
@@ -667,7 +708,7 @@ export function BitacoraWorkspace({ ownerId }: { ownerId: string }) {
               </div>
             )}
             <p className="mt-3 text-[9px] leading-relaxed text-muted/80">
-              Las tarjetas con la etiqueta “Muestra” son ilustraciones de demostración, no evidencia real.
+              Los registros son ficticios; las fotos de ejemplo provienen de docs/Examples/fotos.
             </p>
           </section>
 
@@ -773,12 +814,12 @@ export function BitacoraWorkspace({ ownerId }: { ownerId: string }) {
               <div className="flex min-w-0 items-center gap-2">
                 <Camera className="h-4 w-4 shrink-0 text-forest" />
                 <p className="truncate text-xs font-medium">{selectedPhoto.name}</p>
-                {selectedPhoto.illustration && <Badge tone="gold">Muestra ilustrativa</Badge>}
+                {selectedPhoto.example && <Badge tone="gold">Foto de ejemplo</Badge>}
               </div>
               <button type="button" onClick={() => setSelectedPhoto(null)} aria-label="Cerrar fotografía" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-black/5"><X className="h-4 w-4" /></button>
             </div>
             <div className="max-h-[75vh] overflow-hidden bg-[#f0eee7]">
-              <div role="img" aria-label={selectedPhoto.name} className="aspect-[3/2] w-full bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url("${selectedPhoto.dataUrl}")` }} />
+              <div role="img" aria-label={selectedPhoto.name} className="aspect-[3/2] w-full bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url("${selectedPhoto.src}")` }} />
             </div>
           </div>
         </div>
